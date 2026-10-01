@@ -1,15 +1,18 @@
-﻿using Microsoft.AspNetCore.Mvc;
+﻿using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Authentication.Cookies;
+using Microsoft.AspNetCore.Mvc;
+using System.Security.Claims;
 using TAMIU_IRB_Tracking.Data;
 
 namespace TAMIU_IRB_Tracking.Controllers
 {
     public class AccountController : Controller
     {
-        private readonly ApplicationDbContext _context;
+        private readonly MongoUserService _userService;
 
-        public AccountController(ApplicationDbContext context)
+        public AccountController(MongoUserService userService)
         {
-            _context = context;
+            _userService = userService;
         }
 
         [HttpGet]
@@ -19,17 +22,69 @@ namespace TAMIU_IRB_Tracking.Controllers
         }
 
         [HttpPost]
-        public IActionResult Login(string email, string password)
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> Login(
+            string email,
+            string password)
         {
-            var user = _context.Users
-                .FirstOrDefault(u => u.Email == email && u.PasswordHash == password);
+            var user = await _userService.GetUserByEmailAsync(email);
 
-            if (user != null)
+            if (user == null || !user.IsActive)
             {
-                return Content($"Login successful! Welcome {user.FirstName}.");
+                return Content("Invalid email or password.");
+            }
+
+            if (!_userService.VerifyPassword(user, password))
+            {
+                return Content("Invalid email or password.");
+            }
+
+            var claims = new List<Claim>
+            {
+                new Claim(
+                    ClaimTypes.NameIdentifier,
+                    user.Id ?? user.Email),
+
+                new Claim(
+                    ClaimTypes.Name,
+                    $"{user.FirstName} {user.LastName}"),
+
+                new Claim(
+                    ClaimTypes.Email,
+                    user.Email),
+
+                new Claim(
+                    ClaimTypes.Role,
+                    user.Role)
+            };
+
+            var identity = new ClaimsIdentity(
+                claims,
+                CookieAuthenticationDefaults.AuthenticationScheme);
+
+            var principal = new ClaimsPrincipal(identity);
+
+            await HttpContext.SignInAsync(
+                CookieAuthenticationDefaults.AuthenticationScheme,
+                principal);
+
+            return Content(
+                $"Login successful! Welcome {user.FirstName}. Role: {user.Role}");
         }
-            
-            return Content("Invalid email or password.");
+
+        [HttpGet]
+        public async Task<IActionResult> Logout()
+        {
+            await HttpContext.SignOutAsync(
+                CookieAuthenticationDefaults.AuthenticationScheme);
+
+            return RedirectToAction("Index", "Home");
+        }
+
+        [HttpGet]
+        public IActionResult AccessDenied()
+        {
+            return Content("Access denied.");
         }
     }
 }
