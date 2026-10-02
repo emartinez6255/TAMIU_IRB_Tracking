@@ -1,23 +1,100 @@
-﻿@{
-    ViewData["Title"] = "Home Page";
+@{
+    ViewData["Title"] = "Home";
 }
 
-<div class="text-center">
-    <h1 class="display-4">TAMIU IRB Protocol Tracking System</h1>
+<section class="hero">
+    <div class="hero-text">
+        <p class="eyebrow">Texas A&amp;M International University</p>
+        <h1>IRB Protocol Tracking System</h1>
+        <p class="lead">
+            Submit, review, and follow every IRB protocol from first draft to final
+            approval, all in one place.
+        </p>
+        <div class="hero-actions">
+            <a class="btn btn-irb-gold btn-lg" asp-controller="Account" asp-action="Login">Log in</a>
+            <a class="btn btn-outline-light btn-lg" href="#how-it-works">How it works</a>
+        </div>
+    </div>
 
-    <p class="lead">
-        Automated IRB protocol progress tracking and status monitoring.
-    </p>
-    
-    <hr />
+    @* Illustration only. This page is public, so never show real protocol data here. *@
+    <div class="hero-card" aria-hidden="true">
+        <span class="example-tag">Example</span>
+        <div class="hero-card-header">
+            <span class="hero-card-title">Protocol #2026-014</span>
+            <span class="badge-status">Under review</span>
+        </div>
+        <p class="hero-card-sub">Effects of bilingual instruction on reading outcomes</p>
+        <ol class="mini-timeline">
+            <li class="done">Submitted</li>
+            <li class="done">Reviewer assigned</li>
+            <li class="current">Under review</li>
+            <li>Decision</li>
+        </ol>
+    </div>
+</section>
 
-    <p>
-        Welcome to the TAMIU Institutional Review Board Protocol Tracking System (IRB).
-       
-    </p>
+<section id="how-it-works" class="section">
+    <h2 class="section-title">How a protocol moves through review</h2>
+    <p class="section-sub">Everyone sees the same status, so nobody has to email to ask where things stand.</p>
 
-    <a class="btn btn-primary" href="/Account/Login">
-        Login
-    </a>
+    <ol class="steps">
+        <li>
+            <span class="step-num">1</span>
+            <h3>Submit</h3>
+            <p>The PI fills out the proposal, uploads documents, and can add Co-PIs.</p>
+        </li>
+        <li>
+            <span class="step-num">2</span>
+            <h3>Assign</h3>
+            <p>ORSP monitors the proposal and assigns an IRB reviewer, who accepts the assignment.</p>
+        </li>
+        <li>
+            <span class="step-num">3</span>
+            <h3>Review</h3>
+            <p>The reviewer evaluates the proposal and marks it under review, then review completed.</p>
+        </li>
+        <li>
+            <span class="step-num">4</span>
+            <h3>Decision</h3>
+            <p>ORSP accepts or denies the proposal and sends feedback. Everyone with access is notified.</p>
+        </li>
+    </ol>
+</section>
 
-</div>
+<section class="section">
+    <h2 class="section-title">Built for everyone in the process</h2>
+
+    <div class="roles">
+        <article class="role-card">
+            <h3>PIs &amp; Co-PIs</h3>
+            <p>Submit proposals, add Co-PIs, check status, read feedback, and download your documents.</p>
+        </article>
+        <article class="role-card">
+            <h3>IRB Reviewers</h3>
+            <p>Accept or decline review assignments, download proposal files, and update review status.</p>
+        </article>
+        <article class="role-card">
+            <h3>ORSP Administrators</h3>
+            <p>Search and monitor proposals, assign reviewers, give feedback, and make the final decision.</p>
+        </article>
+    </div>
+</section>
+
+<section class="section">
+    <div class="privacy-note">
+        <h2>Private by design</h2>
+        <p>
+            Proposals are only visible to people with an account and a reason to see them: the PI,
+            Co-PIs they've added, assigned IRB reviewers, and ORSP administrators. You must log in
+            to check a status or download a document.
+        </p>
+    </div>
+</section>
+
+<section class="help-strip">
+    <div>
+        <h2>Need help with a submission?</h2>
+        <p>Contact the Office of Research and Sponsored Programs (ORSP) with questions about IRB requirements.</p>
+    </div>
+    <a class="btn btn-irb" asp-controller="Account" asp-action="Login">Go to your dashboard</a>
+</section>
