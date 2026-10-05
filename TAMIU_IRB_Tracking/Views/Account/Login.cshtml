@@ -1,6 +1,5 @@
 ﻿@{
     ViewData["Title"] = "Login";
-    var devBypass = ViewData["DevBypass"] as bool? ?? false;
 }
 
 <div class="row justify-content-center">
@@ -10,15 +9,6 @@
             <h1>TAMIU IRB System</h1>
             <p class="lead">Employee Login</p>
         </div>
-
-        @* TEMP DEV LOGIN BYPASS: remove this block and the role picker below when reverting. *@
-        @if (devBypass)
-        {
-            <div class="alert alert-warning">
-                <strong>Test mode:</strong> any email and password will log you in. The database is skipped.
-                This only works when running locally in Development.
-            </div>
-        }
 
         <form asp-controller="Account" asp-action="Login" method="post">
             <div class="mb-3">
@@ -44,19 +34,6 @@
                        name="password"
                        placeholder="Enter your password">
             </div>
-
-            @if (devBypass)
-            {
-                <div class="mb-3">
-                    <label for="devRole" class="form-label">Log in as (test mode)</label>
-                    <select class="form-select" id="devRole" name="devRole">
-                        <option value="PI" selected>PI</option>
-                        <option value="CoPI">Co-PI</option>
-                        <option value="Reviewer">IRB Reviewer</option>
-                        <option value="Admin">ORSP Admin</option>
-                    </select>
-                </div>
-            }
 
             <div class="d-grid">
                 <button type="submit" class="btn btn-primary">
