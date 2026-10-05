@@ -1,6 +1,5 @@
 ﻿using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
-using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using System.Security.Claims;
 using TAMIU_IRB_Tracking.Data;
@@ -28,7 +27,6 @@ namespace TAMIU_IRB_Tracking.Controllers
             _env.IsDevelopment() && _config.GetValue<bool>("DevLoginBypass");
 
         [HttpGet]
-        [AllowAnonymous]
         public IActionResult Login()
         {
             ViewData["DevBypass"] = DevBypassEnabled;
@@ -36,7 +34,6 @@ namespace TAMIU_IRB_Tracking.Controllers
         }
 
         [HttpPost]
-        [AllowAnonymous]
         [ValidateAntiForgeryToken]
         public async Task<IActionResult> Login(
             string email,
@@ -119,10 +116,9 @@ namespace TAMIU_IRB_Tracking.Controllers
         }
 
         [HttpGet]
-        [AllowAnonymous]
         public IActionResult AccessDenied()
         {
-            return View();
+            return Content("Access denied.");
         }
     }
 }
