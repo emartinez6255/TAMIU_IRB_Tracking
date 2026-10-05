@@ -1,9 +1,12 @@
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using System.Diagnostics;
 using TAMIU_IRB_Tracking.Models;
 
 namespace TAMIU_IRB_Tracking.Controllers
 {
+    // Public pages. Must never show protocol data.
+    [AllowAnonymous]
     public class HomeController : Controller
     {
         public IActionResult Index()

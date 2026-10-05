@@ -1,3 +1,28 @@
+/* Brand tokens — reuse these on every page instead of hard-coding colors.
+   TAMIU colors: maroon #61162D, gold #B5A36A, gray #909191.
+   Gold is too light for text on white; use it for accents/borders, or on maroon backgrounds. */
+:root {
+  --irb-maroon: #61162D;
+  --irb-maroon-700: #4a1022;
+  --irb-maroon-800: #380b19;
+  --irb-maroon-rgb: 97, 22, 45;
+  --irb-gold: #B5A36A;
+  --irb-gold-600: #a08e55;
+  --irb-gold-100: #f5f1e6;
+  --irb-gray: #909191;
+  --irb-ink: #241f21;
+  --irb-muted: #5f5a5c;
+  --irb-surface: #f7f6f3;
+  --irb-border: #e6e3dd;
+  --irb-radius: 0.75rem;
+  --irb-shadow: 0 1px 2px rgba(36, 31, 33, .06), 0 4px 12px rgba(36, 31, 33, .06);
+
+  --bs-body-color: var(--irb-ink);
+  --bs-body-font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --bs-link-color-rgb: var(--irb-maroon-rgb);
+  --bs-link-hover-color-rgb: 56, 11, 25;
+}
+
 html {
   font-size: 14px;
 }
@@ -9,7 +34,20 @@ html {
 }
 
 .btn:focus, .btn:active:focus, .btn-link.nav-link:focus, .form-control:focus, .form-check-input:focus {
-  box-shadow: 0 0 0 0.1rem white, 0 0 0 0.25rem #258cfb;
+  box-shadow: 0 0 0 0.1rem white, 0 0 0 0.25rem rgba(var(--irb-maroon-rgb), .45);
+}
+
+.form-control:focus, .form-select:focus, .form-check-input:focus {
+  border-color: var(--irb-maroon);
+}
+
+.form-select:focus {
+  box-shadow: 0 0 0 0.1rem white, 0 0 0 0.25rem rgba(var(--irb-maroon-rgb), .45);
+}
+
+.form-check-input:checked {
+  background-color: var(--irb-maroon);
+  border-color: var(--irb-maroon);
 }
 
 html {
@@ -28,4 +66,361 @@ body {
 
 .form-floating > .form-control-plaintext:focus::placeholder, .form-floating > .form-control:focus::placeholder {
   text-align: start;
+}
+
+/* ---------- Shared site chrome ---------- */
+
+.irb-navbar {
+  background: var(--irb-maroon);
+  border-bottom: 3px solid var(--irb-gold);
+}
+
+.irb-navbar .navbar-brand {
+  color: #fff;
+  font-weight: 700;
+  letter-spacing: .02em;
+  display: flex;
+  align-items: center;
+  gap: .5rem;
+}
+
+.irb-navbar .navbar-brand:hover {
+  color: #fff;
+}
+
+.irb-brand-mark {
+  display: inline-grid;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+  border-radius: .5rem;
+  background: var(--irb-gold);
+  color: var(--irb-maroon-800);
+  font-size: .8rem;
+  font-weight: 800;
+}
+
+.irb-navbar .nav-link {
+  color: rgba(255, 255, 255, .8);
+  font-weight: 500;
+}
+
+.irb-navbar .nav-link:hover,
+.irb-navbar .nav-link:focus {
+  color: #fff;
+}
+
+.irb-navbar .navbar-toggler {
+  border-color: rgba(255, 255, 255, .4);
+}
+
+.irb-navbar .navbar-toggler-icon {
+  filter: invert(1);
+}
+
+/* Primary button (maroon). Use on white/light backgrounds. */
+.btn-irb {
+  --bs-btn-color: #fff;
+  --bs-btn-bg: var(--irb-maroon);
+  --bs-btn-border-color: var(--irb-maroon);
+  --bs-btn-hover-color: #fff;
+  --bs-btn-hover-bg: var(--irb-maroon-700);
+  --bs-btn-hover-border-color: var(--irb-maroon-700);
+  --bs-btn-active-color: #fff;
+  --bs-btn-active-bg: var(--irb-maroon-800);
+  --bs-btn-active-border-color: var(--irb-maroon-800);
+  font-weight: 600;
+}
+
+/* Gold button. Use on maroon backgrounds (e.g. the home page hero). */
+.btn-irb-gold {
+  --bs-btn-color: var(--irb-maroon-800);
+  --bs-btn-bg: var(--irb-gold);
+  --bs-btn-border-color: var(--irb-gold);
+  --bs-btn-hover-color: var(--irb-maroon-800);
+  --bs-btn-hover-bg: #c4b483;
+  --bs-btn-hover-border-color: #c4b483;
+  --bs-btn-active-color: var(--irb-maroon-800);
+  --bs-btn-active-bg: var(--irb-gold-600);
+  --bs-btn-active-border-color: var(--irb-gold-600);
+  font-weight: 700;
+}
+
+/* Bootstrap's blue outline buttons and dark buttons, recolored to maroon. */
+.btn-outline-primary {
+  --bs-btn-color: var(--irb-maroon);
+  --bs-btn-border-color: var(--irb-maroon);
+  --bs-btn-hover-color: #fff;
+  --bs-btn-hover-bg: var(--irb-maroon);
+  --bs-btn-hover-border-color: var(--irb-maroon);
+  --bs-btn-active-color: #fff;
+  --bs-btn-active-bg: var(--irb-maroon-700);
+  --bs-btn-active-border-color: var(--irb-maroon-700);
+}
+
+.btn-dark {
+  --bs-btn-bg: var(--irb-maroon);
+  --bs-btn-border-color: var(--irb-maroon);
+  --bs-btn-hover-bg: var(--irb-maroon-700);
+  --bs-btn-hover-border-color: var(--irb-maroon-700);
+  --bs-btn-active-bg: var(--irb-maroon-800);
+  --bs-btn-active-border-color: var(--irb-maroon-800);
+}
+
+.footer {
+  background: var(--irb-surface);
+}
+
+/* ---------- Shared page components (Dashboard, Protocols, Search) ---------- */
+
+.page-header {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: flex-end;
+  gap: 1rem;
+  margin-bottom: 1.75rem;
+}
+
+.page-header h1 {
+  margin: 0;
+  color: var(--irb-maroon);
+  font-size: 1.85rem;
+  font-weight: 800;
+}
+
+.page-header p {
+  margin: .25rem 0 0;
+  color: var(--irb-muted);
+}
+
+.page-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .5rem;
+}
+
+.irb-card {
+  margin-bottom: 1.5rem;
+  padding: 1.5rem;
+  border: 1px solid var(--irb-border);
+  border-radius: var(--irb-radius);
+  background: #fff;
+  box-shadow: var(--irb-shadow);
+}
+
+.irb-card-header {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: .75rem;
+  margin-bottom: 1rem;
+}
+
+.irb-card-header h2 {
+  margin: 0;
+  color: var(--irb-maroon);
+  font-size: 1.15rem;
+  font-weight: 700;
+}
+
+.irb-card-header .hint {
+  color: var(--irb-muted);
+  font-size: .85rem;
+}
+
+/* Stat tiles */
+
+.stat-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: 1rem;
+  margin-bottom: 1.5rem;
+}
+
+.stat {
+  padding: 1.1rem 1.25rem;
+  border: 1px solid var(--irb-border);
+  border-left: 4px solid var(--irb-gray);
+  border-radius: var(--irb-radius);
+  background: #fff;
+}
+
+.stat-value {
+  display: block;
+  color: var(--irb-maroon);
+  font-size: 1.75rem;
+  font-weight: 800;
+  line-height: 1.1;
+}
+
+.stat-label {
+  color: var(--irb-muted);
+  font-size: .85rem;
+}
+
+.stat.accent-red { border-left-color: var(--irb-maroon); }
+.stat.accent-gold { border-left-color: var(--irb-gold); }
+.stat.accent-green { border-left-color: #1a7f4b; }
+
+/* Tables */
+
+.irb-table {
+  margin: 0;
+  vertical-align: middle;
+}
+
+.irb-table thead th {
+  border-bottom: 2px solid var(--irb-border);
+  color: var(--irb-muted);
+  font-size: .75rem;
+  font-weight: 600;
+  letter-spacing: .05em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.irb-table td {
+  border-color: var(--irb-border);
+}
+
+.irb-table .protocol-num {
+  color: var(--irb-muted);
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+  font-size: .85rem;
+  white-space: nowrap;
+}
+
+.irb-table .protocol-title {
+  font-weight: 600;
+}
+
+/* Status badges — one class per protocol status */
+
+.status {
+  display: inline-block;
+  padding: .25rem .65rem;
+  border-radius: 999px;
+  font-size: .75rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.status-draft { background: #eef1f5; color: #4a5565; }
+.status-submitted { background: #e6effa; color: #1d4f91; }
+.status-assigned { background: #ede9fe; color: #5b3cc4; }
+.status-under-review { background: #fff4dd; color: #8a5a00; }
+.status-review-completed { background: #e0f2fe; color: #075985; }
+.status-accepted { background: #e3f4ea; color: #1a7f4b; }
+.status-denied { background: #fde8e8; color: #9a0f17; }
+
+/* Lists inside cards (feedback, assignments) */
+
+.irb-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.irb-list > li {
+  padding: .9rem 0;
+  border-bottom: 1px solid var(--irb-border);
+}
+
+.irb-list > li:first-child { padding-top: 0; }
+.irb-list > li:last-child { padding-bottom: 0; border-bottom: 0; }
+
+.irb-list .meta {
+  color: var(--irb-muted);
+  font-size: .8rem;
+}
+
+.assignment {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: .75rem;
+}
+
+/* Modals */
+
+.irb-modal .modal-header {
+  background: var(--irb-maroon);
+  color: #fff;
+}
+
+.irb-modal .modal-header .btn-close {
+  filter: invert(1) grayscale(1) brightness(2);
+}
+
+.irb-modal .modal-title small {
+  display: block;
+  color: rgba(255, 255, 255, .7);
+  font-size: .8rem;
+  font-weight: 400;
+}
+
+.detail-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 1rem 1.5rem;
+  margin-bottom: 1.5rem;
+}
+
+.detail-grid dt {
+  color: var(--irb-muted);
+  font-size: .75rem;
+  font-weight: 600;
+  letter-spacing: .04em;
+  text-transform: uppercase;
+}
+
+.detail-grid dd {
+  margin: .15rem 0 0;
+}
+
+.modal-section {
+  padding-top: 1.25rem;
+  margin-top: 1.25rem;
+  border-top: 1px solid var(--irb-border);
+}
+
+.modal-section h3 {
+  margin-bottom: .75rem;
+  color: var(--irb-maroon);
+  font-size: 1rem;
+  font-weight: 700;
+}
+
+.doc-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: .75rem;
+  padding: .5rem .75rem;
+  border: 1px solid var(--irb-border);
+  border-radius: .5rem;
+}
+
+.doc-row + .doc-row { margin-top: .5rem; }
+
+/* Forms */
+
+.form-section-title {
+  margin-bottom: .25rem;
+  color: var(--irb-maroon);
+  font-size: 1.15rem;
+  font-weight: 700;
+}
+
+.form-section-sub {
+  margin-bottom: 1.25rem;
+  color: var(--irb-muted);
+  font-size: .9rem;
+}
+
+.form-label .req {
+  color: var(--irb-maroon);
 }

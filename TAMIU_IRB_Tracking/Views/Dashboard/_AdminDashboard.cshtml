@@ -1,0 +1,215 @@
+@*
+    Dashboard for ORSP Admins.
+    Use cases: Search (button), Assign Reviewer, Accept/Deny, Provide Feedback,
+    remove an incorrectly added Co-PI, and verify new accounts (Create Account).
+*@
+@{
+    var displayName = User.Identity?.IsAuthenticated == true ? User.Identity.Name : "Admin";
+}
+
+<div class="page-header">
+    <div>
+        <h1>ORSP Admin Dashboard</h1>
+        <p>Welcome back, @displayName. Manage monitored proposals and accounts.</p>
+    </div>
+    <div class="page-actions">
+        <a class="btn btn-irb" asp-controller="Search" asp-action="Index">Search For a Proposal</a>
+    </div>
+</div>
+
+@* TODO: replace the sample numbers with real counts. *@
+<div class="stat-grid">
+    <div class="stat"><span class="stat-value">4</span><span class="stat-label">Monitored proposals</span></div>
+    <div class="stat accent-red"><span class="stat-value">1</span><span class="stat-label">Need a reviewer</span></div>
+    <div class="stat accent-gold"><span class="stat-value">1</span><span class="stat-label">Ready for decision</span></div>
+    <div class="stat accent-green"><span class="stat-value">2</span><span class="stat-label">Accounts to verify</span></div>
+</div>
+
+<section class="irb-card">
+    <div class="irb-card-header">
+        <h2>Monitored proposals</h2>
+        <span class="hint">Add proposals to this list with "Monitor Proposal" on the Search page</span>
+    </div>
+
+    <div class="table-responsive">
+        <table class="table irb-table">
+            <thead>
+                <tr>
+                    <th>Protocol #</th>
+                    <th>Title</th>
+                    <th>PI</th>
+                    <th>Reviewer</th>
+                    <th>Status</th>
+                    <th></th>
+                </tr>
+            </thead>
+            <tbody>
+                @* TODO: sample rows. Replace with this admin's monitored proposals. *@
+                <tr>
+                    <td class="protocol-num">2026-016</td>
+                    <td class="protocol-title">Water quality perceptions along the Rio Grande</td>
+                    <td>Dr. Luis Herrera</td>
+                    <td class="text-muted">Not assigned</td>
+                    <td><span class="status status-submitted">Submitted</span></td>
+                    <td class="text-end"><button type="button" class="btn btn-sm btn-outline-primary" data-bs-toggle="modal" data-bs-target="#monitorModal" data-protocol-id="2026-016">Manage</button></td>
+                </tr>
+                <tr>
+                    <td class="protocol-num">2026-014</td>
+                    <td class="protocol-title">Effects of bilingual instruction on reading outcomes</td>
+                    <td>Dr. Jane Doe</td>
+                    <td>Dr. Alan Reyes</td>
+                    <td><span class="status status-under-review">Under review</span></td>
+                    <td class="text-end"><button type="button" class="btn btn-sm btn-outline-primary" data-bs-toggle="modal" data-bs-target="#monitorModal" data-protocol-id="2026-014">Manage</button></td>
+                </tr>
+                <tr>
+                    <td class="protocol-num">2026-009</td>
+                    <td class="protocol-title">Nutrition habits of first-generation college students</td>
+                    <td>Dr. Maria Garza</td>
+                    <td>Dr. Alan Reyes</td>
+                    <td><span class="status status-review-completed">Review completed</span></td>
+                    <td class="text-end"><button type="button" class="btn btn-sm btn-outline-primary" data-bs-toggle="modal" data-bs-target="#monitorModal" data-protocol-id="2026-009">Manage</button></td>
+                </tr>
+                <tr>
+                    <td class="protocol-num">2026-007</td>
+                    <td class="protocol-title">Community health survey of Laredo border families</td>
+                    <td>Dr. Jane Doe</td>
+                    <td>Dr. Sofia Ramos</td>
+                    <td><span class="status status-accepted">Accepted</span></td>
+                    <td class="text-end"><button type="button" class="btn btn-sm btn-outline-primary" data-bs-toggle="modal" data-bs-target="#monitorModal" data-protocol-id="2026-007">Manage</button></td>
+                </tr>
+            </tbody>
+        </table>
+    </div>
+</section>
+
+<section class="irb-card">
+    <div class="irb-card-header">
+        <h2>Accounts awaiting verification</h2>
+        <span class="hint">New users can't access their role until verified</span>
+    </div>
+
+    <div class="table-responsive">
+        <table class="table irb-table">
+            <thead>
+                <tr>
+                    <th>Name</th>
+                    <th>Email</th>
+                    <th>Requested role</th>
+                    <th></th>
+                </tr>
+            </thead>
+            <tbody>
+                @* TODO: sample rows. Replace with users that haven't been verified yet. *@
+                <tr>
+                    <td>Carlos Mendoza</td>
+                    <td>cmendoza@tamiu.edu</td>
+                    <td>PI</td>
+                    <td class="text-end">
+                        <button type="button" class="btn btn-sm btn-success" data-user-id="cmendoza">Verify</button>
+                        <button type="button" class="btn btn-sm btn-outline-danger" data-user-id="cmendoza">Remove</button>
+                    </td>
+                </tr>
+                <tr>
+                    <td>Ana Villarreal</td>
+                    <td>avillarreal@tamiu.edu</td>
+                    <td>IRB Reviewer</td>
+                    <td class="text-end">
+                        <button type="button" class="btn btn-sm btn-success" data-user-id="avillarreal">Verify</button>
+                        <button type="button" class="btn btn-sm btn-outline-danger" data-user-id="avillarreal">Remove</button>
+                    </td>
+                </tr>
+            </tbody>
+        </table>
+    </div>
+</section>
+
+@* Monitored proposal pop-up. TODO: fill in with the selected protocol's data. *@
+<div class="modal fade irb-modal" id="monitorModal" tabindex="-1" aria-labelledby="monitorModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-scrollable">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h2 class="modal-title fs-5" id="monitorModalLabel">
+                    <small>Protocol 2026-009</small>
+                    Nutrition habits of first-generation college students
+                </h2>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+
+            <div class="modal-body">
+                <dl class="detail-grid">
+                    <div><dt>Status</dt><dd><span class="status status-review-completed">Review completed</span></dd></div>
+                    <div><dt>Principal Investigator</dt><dd>Dr. Maria Garza</dd></div>
+                    <div><dt>Submitted</dt><dd>Aug 02, 2026</dd></div>
+                    <div><dt>Reviewer</dt><dd>Dr. Alan Reyes</dd></div>
+                </dl>
+
+                <div class="modal-section">
+                    <h3>Documents</h3>
+                    <div class="doc-row">
+                        <span>Protocol_Narrative.pdf</span>
+                        <button type="button" class="btn btn-sm btn-outline-secondary">Download</button>
+                    </div>
+                </div>
+
+                <div class="modal-section">
+                    <h3>Co-PIs</h3>
+                    <ul class="irb-list">
+                        <li class="assignment">
+                            <span>Dr. Kevin Lopez <span class="meta">· klopez@tamiu.edu</span></span>
+                            <button type="button" class="btn btn-sm btn-outline-danger">Remove</button>
+                        </li>
+                    </ul>
+                </div>
+
+                <div class="modal-section">
+                    <h3>Assign reviewer</h3>
+                    <button type="button" class="btn btn-sm btn-outline-primary" data-bs-toggle="collapse" data-bs-target="#assignReviewerForm" aria-expanded="false" aria-controls="assignReviewerForm">
+                        Assign Reviewer
+                    </button>
+                    <div class="collapse mt-3" id="assignReviewerForm">
+                        <label for="reviewerUsername" class="form-label">Reviewer username</label>
+                        <div class="input-group">
+                            <input type="text" class="form-control" id="reviewerUsername" name="reviewerUsername" placeholder="Enter the reviewer's full username">
+                            <button type="button" class="btn btn-irb">Assign</button>
+                        </div>
+                        <div class="form-text">The reviewer can accept or deny. You'll be notified if they deny.</div>
+                    </div>
+                </div>
+
+                <div class="modal-section">
+                    <h3>Decision</h3>
+                    <div class="row g-2 align-items-end">
+                        <div class="col-sm-8">
+                            <label for="decisionStatus" class="form-label">Status</label>
+                            <select class="form-select" id="decisionStatus" name="status">
+                                <option value="" selected disabled>Choose a decision</option>
+                                <option value="Accepted">Accepted</option>
+                                <option value="Denied">Denied</option>
+                            </select>
+                        </div>
+                        <div class="col-sm-4 d-grid">
+                            <button type="button" class="btn btn-irb">Update</button>
+                        </div>
+                    </div>
+                    <div class="form-text">Everyone with access to this proposal is notified.</div>
+                </div>
+
+                <div class="modal-section">
+                    <h3>Feedback</h3>
+                    <button type="button" class="btn btn-sm btn-outline-primary" data-bs-toggle="collapse" data-bs-target="#addFeedbackForm" aria-expanded="false" aria-controls="addFeedbackForm">
+                        Add Feedback
+                    </button>
+                    <div class="collapse mt-3" id="addFeedbackForm">
+                        <label for="feedbackText" class="form-label">Feedback for the PI and Co-PIs</label>
+                        <textarea class="form-control" id="feedbackText" name="feedbackText" rows="4"></textarea>
+                        <button type="button" class="btn btn-irb mt-2">Submit Feedback</button>
+                    </div>
+                </div>
+            </div>
+
+            <div class="modal-footer">
+                <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Back to dashboard</button>
+            </div>
+        </div>
+    </div>
+</div>
