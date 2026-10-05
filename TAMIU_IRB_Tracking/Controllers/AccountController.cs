@@ -11,15 +11,27 @@ namespace TAMIU_IRB_Tracking.Controllers
     {
         private readonly MongoUserService _userService;
 
-        public AccountController(MongoUserService userService)
+        // TEMP DEV LOGIN BYPASS: remove these two fields, the constructor parameters,
+        // DevBypassEnabled, the bypass block in Login, and "DevLoginBypass" in appsettings.Development.json.
+        private readonly IWebHostEnvironment _env;
+        private readonly IConfiguration _config;
+
+        public AccountController(MongoUserService userService, IWebHostEnvironment env, IConfiguration config)
         {
             _userService = userService;
+            _env = env;
+            _config = config;
         }
+
+        // TEMP DEV LOGIN BYPASS: only ever on when running locally in Development with the flag set.
+        private bool DevBypassEnabled =>
+            _env.IsDevelopment() && _config.GetValue<bool>("DevLoginBypass");
 
         [HttpGet]
         [AllowAnonymous]
         public IActionResult Login()
         {
+            ViewData["DevBypass"] = DevBypassEnabled;
             return View();
         }
 
@@ -28,8 +40,30 @@ namespace TAMIU_IRB_Tracking.Controllers
         [ValidateAntiForgeryToken]
         public async Task<IActionResult> Login(
             string email,
-            string password)
+            string password,
+            string? devRole)
         {
+            // TEMP DEV LOGIN BYPASS: skips MongoDB and signs in as a fake user with the chosen role.
+            if (DevBypassEnabled)
+            {
+                string role = devRole is "PI" or "CoPI" or "Reviewer" or "Admin" ? devRole : "PI";
+                string devEmail = string.IsNullOrWhiteSpace(email) ? "dev@tamiu.edu" : email;
+
+                var devClaims = new List<Claim>
+                {
+                    new Claim(ClaimTypes.NameIdentifier, $"dev-{role}"),
+                    new Claim(ClaimTypes.Name, $"Dev Tester ({role})"),
+                    new Claim(ClaimTypes.Email, devEmail),
+                    new Claim(ClaimTypes.Role, role)
+                };
+
+                await HttpContext.SignInAsync(
+                    CookieAuthenticationDefaults.AuthenticationScheme,
+                    new ClaimsPrincipal(new ClaimsIdentity(devClaims, CookieAuthenticationDefaults.AuthenticationScheme)));
+
+                return RedirectToAction("Index", "Dashboard");
+            }
+
             var user = await _userService.GetUserByEmailAsync(email);
 
             if (user == null || !user.IsActive)
