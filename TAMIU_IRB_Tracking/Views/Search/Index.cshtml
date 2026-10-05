@@ -1,0 +1,154 @@
+@*
+    ORSP Admins Search ("Search For a Proposal").
+    Search bar + dropdown filters, selectable results, a pop-up showing PIs, reviewers and status,
+    and a "Monitor Proposal" button that adds it to the admin's dashboard.
+*@
+@{
+    ViewData["Title"] = "Search Proposals";
+}
+
+<div class="page-header">
+    <div>
+        <h1>Search For a Proposal</h1>
+        <p>Find any proposal in the system and add it to your monitored list.</p>
+    </div>
+</div>
+
+@* TODO: the controller should read these values (GET query string) and filter MongoDB. *@
+<form class="irb-card" asp-controller="Search" asp-action="Index" method="get" role="search">
+    <label for="q" class="form-label fw-semibold">Search</label>
+    <div class="input-group mb-3">
+        <input type="search" class="form-control form-control-lg" id="q" name="q" placeholder="Title, protocol number, PI or reviewer name">
+        <button type="button" class="btn btn-irb px-4">Search</button>
+    </div>
+
+    <div class="row g-3 align-items-end">
+        <div class="col-sm-6 col-lg-3">
+            <label for="status" class="form-label">Status</label>
+            <select class="form-select" id="status" name="status">
+                <option value="">Any status</option>
+                <option value="Submitted">Submitted</option>
+                <option value="ReviewerAssigned">Reviewer assigned</option>
+                <option value="UnderReview">Under review</option>
+                <option value="ReviewCompleted">Review completed</option>
+                <option value="Accepted">Accepted</option>
+                <option value="Denied">Denied</option>
+            </select>
+        </div>
+        <div class="col-sm-6 col-lg-3">
+            <label for="reviewType" class="form-label">Review type</label>
+            <select class="form-select" id="reviewType" name="reviewType">
+                <option value="">Any type</option>
+                <option value="Exempt">Exempt</option>
+                <option value="Expedited">Expedited</option>
+                <option value="FullBoard">Full board</option>
+            </select>
+        </div>
+        <div class="col-sm-6 col-lg-2">
+            <label for="from" class="form-label">Submitted from</label>
+            <input type="date" class="form-control" id="from" name="from">
+        </div>
+        <div class="col-sm-6 col-lg-2">
+            <label for="to" class="form-label">Submitted to</label>
+            <input type="date" class="form-control" id="to" name="to">
+        </div>
+        <div class="col-lg-2">
+            <div class="form-check mb-2">
+                <input class="form-check-input" type="checkbox" id="monitoredOnly" name="monitoredOnly" value="true">
+                <label class="form-check-label" for="monitoredOnly">Monitored only</label>
+            </div>
+        </div>
+    </div>
+
+    <div class="mt-3">
+        <button type="button" class="btn btn-sm btn-link px-0">Clear filters</button>
+    </div>
+</form>
+
+<section class="irb-card">
+    <div class="irb-card-header">
+        <h2>Results</h2>
+        <span class="hint">4 proposals found</span>
+    </div>
+
+    <div class="table-responsive">
+        <table class="table irb-table">
+            <thead>
+                <tr>
+                    <th>Protocol #</th>
+                    <th>Title</th>
+                    <th>PI</th>
+                    <th>Reviewer</th>
+                    <th>Status</th>
+                    <th></th>
+                </tr>
+            </thead>
+            <tbody>
+                @* TODO: sample rows. Replace with search results. Monitored proposals must still appear. *@
+                <tr>
+                    <td class="protocol-num">2026-017</td>
+                    <td class="protocol-title">Attitudes toward telehealth among rural seniors</td>
+                    <td>Dr. Rosa Treviño</td>
+                    <td class="text-muted">Not assigned</td>
+                    <td><span class="status status-submitted">Submitted</span></td>
+                    <td class="text-end"><button type="button" class="btn btn-sm btn-outline-primary" data-bs-toggle="modal" data-bs-target="#resultModal" data-protocol-id="2026-017">Open</button></td>
+                </tr>
+                <tr>
+                    <td class="protocol-num">2026-016</td>
+                    <td class="protocol-title">Water quality perceptions along the Rio Grande <span class="badge text-bg-light border ms-1">Monitored</span></td>
+                    <td>Dr. Luis Herrera</td>
+                    <td class="text-muted">Not assigned</td>
+                    <td><span class="status status-submitted">Submitted</span></td>
+                    <td class="text-end"><button type="button" class="btn btn-sm btn-outline-primary" data-bs-toggle="modal" data-bs-target="#resultModal" data-protocol-id="2026-016">Open</button></td>
+                </tr>
+                <tr>
+                    <td class="protocol-num">2026-012</td>
+                    <td class="protocol-title">Financial literacy workshops for small business owners</td>
+                    <td>Dr. Hector Salinas</td>
+                    <td>Dr. Sofia Ramos</td>
+                    <td><span class="status status-under-review">Under review</span></td>
+                    <td class="text-end"><button type="button" class="btn btn-sm btn-outline-primary" data-bs-toggle="modal" data-bs-target="#resultModal" data-protocol-id="2026-012">Open</button></td>
+                </tr>
+                <tr>
+                    <td class="protocol-num">2026-003</td>
+                    <td class="protocol-title">Workplace safety attitudes among warehouse employees</td>
+                    <td>Dr. Jane Doe</td>
+                    <td>Dr. Alan Reyes</td>
+                    <td><span class="status status-denied">Denied</span></td>
+                    <td class="text-end"><button type="button" class="btn btn-sm btn-outline-primary" data-bs-toggle="modal" data-bs-target="#resultModal" data-protocol-id="2026-003">Open</button></td>
+                </tr>
+            </tbody>
+        </table>
+    </div>
+</section>
+
+@* Search result pop-up: PIs, reviewers, status, and "Monitor Proposal". TODO: fill with the selected result. *@
+<div class="modal fade irb-modal" id="resultModal" tabindex="-1" aria-labelledby="resultModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-lg">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h2 class="modal-title fs-5" id="resultModalLabel">
+                    <small>Protocol 2026-017</small>
+                    Attitudes toward telehealth among rural seniors
+                </h2>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+
+            <div class="modal-body">
+                <dl class="detail-grid mb-0">
+                    <div><dt>Status</dt><dd><span class="status status-submitted">Submitted</span></dd></div>
+                    <div><dt>Submitted</dt><dd>Sep 30, 2026</dd></div>
+                    <div><dt>Principal Investigator</dt><dd>Dr. Rosa Treviño</dd></div>
+                    <div><dt>Co-PIs</dt><dd>Dr. Miguel Ortiz</dd></div>
+                    <div><dt>Reviewers</dt><dd class="text-muted">None assigned yet</dd></div>
+                </dl>
+            </div>
+
+            <div class="modal-footer">
+                <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Back to results</button>
+                @* TODO: add the proposal to this admin's monitored list. Show "Monitoring" if it already is. *@
+                <button type="button" class="btn btn-irb" data-protocol-id="2026-017">Monitor Proposal</button>
+            </div>
+        </div>
+    </div>
+</div>
