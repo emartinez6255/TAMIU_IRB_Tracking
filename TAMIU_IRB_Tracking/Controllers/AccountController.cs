@@ -16,10 +16,17 @@ namespace TAMIU_IRB_Tracking.Controllers
             _userService = userService;
         }
 
+        // returnUrl is set automatically when a signed-out user tries to open a protected page.
         [HttpGet]
         [AllowAnonymous]
-        public IActionResult Login()
+        public IActionResult Login(string? returnUrl = null)
         {
+            if (User.Identity?.IsAuthenticated == true)
+            {
+                return RedirectToAction("Index", "Dashboard");
+            }
+
+            ViewData["ReturnUrl"] = returnUrl;
             return View();
         }
 
@@ -28,18 +35,20 @@ namespace TAMIU_IRB_Tracking.Controllers
         [ValidateAntiForgeryToken]
         public async Task<IActionResult> Login(
             string email,
-            string password)
+            string password,
+            string? returnUrl = null)
         {
-            var user = await _userService.GetUserByEmailAsync(email);
+            var user = string.IsNullOrWhiteSpace(email)
+                ? null
+                : await _userService.GetUserByEmailAsync(email);
 
-            if (user == null || !user.IsActive)
+            // Same message for every failure so nobody can tell which emails have accounts.
+            if (user == null || !user.IsActive || !_userService.VerifyPassword(user, password))
             {
-                return Content("Invalid email or password.");
-            }
-
-            if (!_userService.VerifyPassword(user, password))
-            {
-                return Content("Invalid email or password.");
+                ViewData["Error"] = "Invalid email or password.";
+                ViewData["Email"] = email;
+                ViewData["ReturnUrl"] = returnUrl;
+                return View();
             }
 
             var claims = new List<Claim>
@@ -71,8 +80,13 @@ namespace TAMIU_IRB_Tracking.Controllers
                 CookieAuthenticationDefaults.AuthenticationScheme,
                 principal);
 
-            return Content(
-                $"Login successful! Welcome {user.FirstName}. Role: {user.Role}");
+            // Only follow local URLs, so a crafted link can't send users to another site after login.
+            if (!string.IsNullOrEmpty(returnUrl) && Url.IsLocalUrl(returnUrl))
+            {
+                return LocalRedirect(returnUrl);
+            }
+
+            return RedirectToAction("Index", "Dashboard");
         }
 
         [HttpGet]
