@@ -11,27 +11,22 @@ namespace TAMIU_IRB_Tracking.Controllers
     {
         private readonly MongoUserService _userService;
 
-        // TEMP DEV LOGIN BYPASS: remove these two fields, the constructor parameters,
-        // DevBypassEnabled, the bypass block in Login, and "DevLoginBypass" in appsettings.Development.json.
-        private readonly IWebHostEnvironment _env;
-        private readonly IConfiguration _config;
-
-        public AccountController(MongoUserService userService, IWebHostEnvironment env, IConfiguration config)
+        public AccountController(MongoUserService userService)
         {
             _userService = userService;
-            _env = env;
-            _config = config;
         }
 
-        // TEMP DEV LOGIN BYPASS: only ever on when running locally in Development with the flag set.
-        private bool DevBypassEnabled =>
-            _env.IsDevelopment() && _config.GetValue<bool>("DevLoginBypass");
-
+        // returnUrl is set automatically when a signed-out user tries to open a protected page.
         [HttpGet]
         [AllowAnonymous]
-        public IActionResult Login()
+        public IActionResult Login(string? returnUrl = null)
         {
-            ViewData["DevBypass"] = DevBypassEnabled;
+            if (User.Identity?.IsAuthenticated == true)
+            {
+                return RedirectToAction("Index", "Dashboard");
+            }
+
+            ViewData["ReturnUrl"] = returnUrl;
             return View();
         }
 
@@ -41,39 +36,19 @@ namespace TAMIU_IRB_Tracking.Controllers
         public async Task<IActionResult> Login(
             string email,
             string password,
-            string? devRole)
+            string? returnUrl = null)
         {
-            // TEMP DEV LOGIN BYPASS: skips MongoDB and signs in as a fake user with the chosen role.
-            if (DevBypassEnabled)
+            var user = string.IsNullOrWhiteSpace(email)
+                ? null
+                : await _userService.GetUserByEmailAsync(email);
+
+            // Same message for every failure so nobody can tell which emails have accounts.
+            if (user == null || !user.IsActive || !_userService.VerifyPassword(user, password))
             {
-                string role = devRole is "PI" or "CoPI" or "Reviewer" or "Admin" ? devRole : "PI";
-                string devEmail = string.IsNullOrWhiteSpace(email) ? "dev@tamiu.edu" : email;
-
-                var devClaims = new List<Claim>
-                {
-                    new Claim(ClaimTypes.NameIdentifier, $"dev-{role}"),
-                    new Claim(ClaimTypes.Name, $"Dev Tester ({role})"),
-                    new Claim(ClaimTypes.Email, devEmail),
-                    new Claim(ClaimTypes.Role, role)
-                };
-
-                await HttpContext.SignInAsync(
-                    CookieAuthenticationDefaults.AuthenticationScheme,
-                    new ClaimsPrincipal(new ClaimsIdentity(devClaims, CookieAuthenticationDefaults.AuthenticationScheme)));
-
-                return RedirectToAction("Index", "Dashboard");
-            }
-
-            var user = await _userService.GetUserByEmailAsync(email);
-
-            if (user == null || !user.IsActive)
-            {
-                return Content("Invalid email or password.");
-            }
-
-            if (!_userService.VerifyPassword(user, password))
-            {
-                return Content("Invalid email or password.");
+                ViewData["Error"] = "Invalid email or password.";
+                ViewData["Email"] = email;
+                ViewData["ReturnUrl"] = returnUrl;
+                return View();
             }
 
             var claims = new List<Claim>
@@ -105,8 +80,13 @@ namespace TAMIU_IRB_Tracking.Controllers
                 CookieAuthenticationDefaults.AuthenticationScheme,
                 principal);
 
-            return Content(
-                $"Login successful! Welcome {user.FirstName}. Role: {user.Role}");
+            // Only follow local URLs, so a crafted link can't send users to another site after login.
+            if (!string.IsNullOrEmpty(returnUrl) && Url.IsLocalUrl(returnUrl))
+            {
+                return LocalRedirect(returnUrl);
+            }
+
+            return RedirectToAction("Index", "Dashboard");
         }
 
         [HttpGet]

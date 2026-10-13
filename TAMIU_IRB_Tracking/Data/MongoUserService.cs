@@ -19,10 +19,18 @@ namespace TAMIU_IRB_Tracking.Data
             _passwordHasher = passwordHasher;
         }
 
+        // Emails are matched case-insensitively ("TestPi@tamiu.edu" == "testpi@tamiu.edu").
+        private static readonly FindOptions CaseInsensitive = new()
+        {
+            Collation = new Collation("en", strength: CollationStrength.Secondary)
+        };
+
         public async Task<MongoUser?> GetUserByEmailAsync(string email)
         {
+            string normalized = email.Trim();
+
             return await _users
-                .Find(u => u.Email == email)
+                .Find(u => u.Email == normalized, CaseInsensitive)
                 .FirstOrDefaultAsync();
         }
 
@@ -30,6 +38,7 @@ namespace TAMIU_IRB_Tracking.Data
             MongoUser user,
             string password)
         {
+            user.Email = user.Email.Trim().ToLowerInvariant();
             user.PasswordHash =
                 _passwordHasher.HashPassword(user, password);
 
