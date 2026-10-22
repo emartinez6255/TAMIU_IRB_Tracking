@@ -2,8 +2,22 @@
     All protocols the signed-in user has access to (PI: their own, Co-PI: shared with them).
     Selecting one opens the same pop-up as the dashboard (View Submission / Check Status).
 *@
+@using System.Security.Claims
+@model List<MongoProtocol>
 @{
     ViewData["Title"] = "Protocols";
+    string currentUserId = User.FindFirstValue(ClaimTypes.NameIdentifier) ?? "";
+
+    static string FormatSize(long bytes) =>
+        bytes >= 1024 * 1024 ? $"{bytes / (1024.0 * 1024):0.0} MB" : $"{Math.Max(1, bytes / 1024)} KB";
+}
+
+@if (TempData["SubmittedNumber"] is string submittedNumber)
+{
+    <div class="alert alert-success" role="alert">
+        Proposal <strong>@submittedNumber</strong> was submitted and @TempData["SubmittedFileCount"] file(s) were saved.
+        It is now visible to the ORSP office.
+    </div>
 }
 
 <div class="page-header">
@@ -44,52 +58,41 @@
                 </tr>
             </thead>
             <tbody>
-                @* TODO: sample rows. Replace with @foreach over the user's protocols. *@
-                <tr>
-                    <td class="protocol-num">2026-014</td>
-                    <td class="protocol-title">Effects of bilingual instruction on reading outcomes</td>
-                    <td>PI</td>
-                    <td>Sep 12, 2026</td>
-                    <td>Sep 20, 2026</td>
-                    <td><span class="status status-under-review">Under review</span></td>
-                    <td class="text-end"><button type="button" class="btn btn-sm btn-outline-primary" data-bs-toggle="modal" data-bs-target="#submissionModal" data-protocol-id="2026-014">View</button></td>
-                </tr>
-                <tr>
-                    <td class="protocol-num">2026-011</td>
-                    <td class="protocol-title">Student stress levels during finals week</td>
-                    <td>PI</td>
-                    <td>Aug 28, 2026</td>
-                    <td>Sep 25, 2026</td>
-                    <td><span class="status status-assigned">Reviewer assigned</span></td>
-                    <td class="text-end"><button type="button" class="btn btn-sm btn-outline-primary" data-bs-toggle="modal" data-bs-target="#submissionModal" data-protocol-id="2026-011">View</button></td>
-                </tr>
-                <tr>
-                    <td class="protocol-num">2026-009</td>
-                    <td class="protocol-title">Nutrition habits of first-generation college students</td>
-                    <td>Co-PI</td>
-                    <td>Aug 02, 2026</td>
-                    <td>Sep 22, 2026</td>
-                    <td><span class="status status-review-completed">Review completed</span></td>
-                    <td class="text-end"><button type="button" class="btn btn-sm btn-outline-primary" data-bs-toggle="modal" data-bs-target="#submissionModal" data-protocol-id="2026-009">View</button></td>
-                </tr>
-                <tr>
-                    <td class="protocol-num">2026-007</td>
-                    <td class="protocol-title">Community health survey of Laredo border families</td>
-                    <td>PI</td>
-                    <td>Jul 03, 2026</td>
-                    <td>Jul 30, 2026</td>
-                    <td><span class="status status-accepted">Accepted</span></td>
-                    <td class="text-end"><button type="button" class="btn btn-sm btn-outline-primary" data-bs-toggle="modal" data-bs-target="#submissionModal" data-protocol-id="2026-007">View</button></td>
-                </tr>
-                <tr>
-                    <td class="protocol-num">2026-003</td>
-                    <td class="protocol-title">Workplace safety attitudes among warehouse employees</td>
-                    <td>PI</td>
-                    <td>Jun 20, 2026</td>
-                    <td>Jul 10, 2026</td>
-                    <td><span class="status status-denied">Denied</span></td>
-                    <td class="text-end"><button type="button" class="btn btn-sm btn-outline-primary" data-bs-toggle="modal" data-bs-target="#submissionModal" data-protocol-id="2026-003">View</button></td>
-                </tr>
+                @if (Model.Count == 0)
+                {
+                    <tr>
+                        <td colspan="7" class="text-center text-muted py-4">
+                            You haven't submitted any proposals yet.
+                            <a asp-action="Create">Submit your first proposal</a>.
+                        </td>
+                    </tr>
+                }
+                @foreach (var p in Model)
+                {
+                    <tr>
+                        <td class="protocol-num">@p.ProtocolNumber</td>
+                        <td class="protocol-title">
+                            @p.Title
+                            @if (p.Documents.Count > 0)
+                            {
+                                <ul class="list-unstyled small mb-0 mt-1">
+                                    @foreach (var d in p.Documents)
+                                    {
+                                        <li>
+                                            <a asp-controller="Documents" asp-action="Download" asp-route-id="@d.FileId">@d.FileName</a>
+                                            <span class="text-muted">(@FormatSize(d.Length))</span>
+                                        </li>
+                                    }
+                                </ul>
+                            }
+                        </td>
+                        <td>@(p.PIUserId == currentUserId ? "PI" : "Co-PI")</td>
+                        <td>@p.SubmissionDate.ToLocalTime().ToString("MMM dd, yyyy")</td>
+                        <td>@p.LastUpdated.ToLocalTime().ToString("MMM dd, yyyy")</td>
+                        <td><span class="status @ProtocolStatuses.CssClass(p.CurrentStatus)">@p.CurrentStatus</span></td>
+                        <td class="text-end"><button type="button" class="btn btn-sm btn-outline-primary" data-bs-toggle="modal" data-bs-target="#submissionModal" data-protocol-id="@p.ProtocolNumber">View</button></td>
+                    </tr>
+                }
             </tbody>
         </table>
     </div>

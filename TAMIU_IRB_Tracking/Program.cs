@@ -9,6 +9,7 @@ using TAMIU_IRB_Tracking.Authorization;
 var builder = WebApplication.CreateBuilder(args);
 builder.Services.AddSingleton<MongoDbService>();
 builder.Services.AddScoped<MongoUserService>();
+builder.Services.AddScoped<MongoProtocolService>();
 builder.Services.AddScoped<IPasswordHasher<MongoUser>, PasswordHasher<MongoUser>>();
 
 builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme)
