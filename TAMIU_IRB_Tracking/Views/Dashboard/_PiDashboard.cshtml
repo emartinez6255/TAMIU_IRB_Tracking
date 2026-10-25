@@ -50,9 +50,13 @@
             @if (Model.Total == 0 && !Model.LoadFailed)
             {
                 <div class="text-center py-4">
-                    <p class="text-muted mb-3">You haven't submitted any proposals yet.</p>
-                    @if (!isCoPI)
+                    @if (isCoPI)
                     {
+                        <p class="text-muted mb-0">No PI has added you to a proposal yet. Once they do, it will appear here.</p>
+                    }
+                    else
+                    {
+                        <p class="text-muted mb-3">You haven't submitted any proposals yet.</p>
                         <a class="btn btn-irb" asp-controller="Protocols" asp-action="Create">Submit your first proposal</a>
                     }
                 </div>

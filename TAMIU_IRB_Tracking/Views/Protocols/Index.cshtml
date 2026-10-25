@@ -8,6 +8,7 @@
 @{
     ViewData["Title"] = "Protocols";
     string currentUserId = User.FindFirstValue(ClaimTypes.NameIdentifier) ?? "";
+    bool isPI = IrbRoles.GetRole(User) == IrbRoles.PI;   // otherwise a Co-PI (the controller allows only these two)
 
     var statusFilters = new[]
     {
@@ -31,11 +32,21 @@
 <div class="page-header">
     <div>
         <h1>Protocols</h1>
-        <p>Every proposal you've submitted or been added to as a Co-PI.</p>
+        @if (isPI)
+        {
+            <p>Proposals you've submitted as PI, plus any you've been added to as a Co-PI.</p>
+        }
+        else
+        {
+            <p>Proposals a PI has added you to as a Co-PI.</p>
+        }
     </div>
-    <div class="page-actions">
-        <a class="btn btn-irb" asp-action="Create">+ Submit Proposal</a>
-    </div>
+    @if (isPI)
+    {
+        <div class="page-actions">
+            <a class="btn btn-irb" asp-action="Create">+ Submit Proposal</a>
+        </div>
+    }
 </div>
 
 <section class="irb-card" data-protocol-filter>
@@ -72,8 +83,15 @@
                 {
                     <tr>
                         <td colspan="7" class="text-center text-muted py-4">
-                            You haven't submitted any proposals yet.
-                            <a asp-action="Create">Submit your first proposal</a>.
+                            @if (isPI)
+                            {
+                                <text>You haven't submitted any proposals yet.</text>
+                                <a asp-action="Create">Submit your first proposal</a><text>.</text>
+                            }
+                            else
+                            {
+                                <text>No PI has added you to a proposal yet. Once they do, it will appear here.</text>
+                            }
                         </td>
                     </tr>
                 }
