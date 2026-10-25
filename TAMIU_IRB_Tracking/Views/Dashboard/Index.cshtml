@@ -1,3 +1,4 @@
+@model PiDashboardViewModel?
 @{
     ViewData["Title"] = "Dashboard";
     var role = ViewData["Role"] as string;
@@ -13,7 +14,7 @@
         break;
     case IrbRoles.PI:
     case IrbRoles.CoPI:
-        <partial name="_PiDashboard" />
+        <partial name="_PiDashboard" model="Model ?? new PiDashboardViewModel()" />
         break;
     default:
         <partial name="_PendingVerification" />

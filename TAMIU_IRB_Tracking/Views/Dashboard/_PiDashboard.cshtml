@@ -1,10 +1,12 @@
 @*
-    Dashboard for PIs and Co-PIs.
-    Use cases: View Submission, Check Status, PI Submit IRB Proposal, Add a Co-PI (PI only).
+    Dashboard for PIs (Co-PIs share this page).
+    Use cases: View Submission, Check Status, PI Submit IRB Proposal.
 *@
+@using TAMIU_IRB_Tracking.Helpers
+@model PiDashboardViewModel
 @{
-    var isCoPI = (ViewData["Role"] as string) == "CoPI";
-    var displayName = User.Identity?.IsAuthenticated == true ? User.Identity.Name : "Researcher";
+    var isCoPI = (ViewData["Role"] as string) == IrbRoles.CoPI;
+    var displayName = User.Identity?.Name ?? "Researcher";
 }
 
 <div class="page-header">
@@ -20,86 +22,104 @@
     }
 </div>
 
-@* TODO: replace the sample numbers with counts from the user's protocols. *@
+@if (Model.LoadFailed)
+{
+    <div class="alert alert-danger" role="alert">
+        Your proposals couldn't be loaded because the database didn't respond. Please refresh the page in a moment.
+    </div>
+}
+
 <div class="stat-grid">
-    <div class="stat"><span class="stat-value">4</span><span class="stat-label">Total submissions</span></div>
-    <div class="stat accent-gold"><span class="stat-value">2</span><span class="stat-label">In review</span></div>
-    <div class="stat accent-red"><span class="stat-value">1</span><span class="stat-label">New feedback</span></div>
-    <div class="stat accent-green"><span class="stat-value">1</span><span class="stat-label">Accepted</span></div>
+    <div class="stat"><span class="stat-value">@Model.Total</span><span class="stat-label">Total submissions</span></div>
+    <div class="stat accent-red"><span class="stat-value">@Model.AwaitingReview</span><span class="stat-label">Awaiting a reviewer</span></div>
+    <div class="stat accent-gold"><span class="stat-value">@Model.InReview</span><span class="stat-label">In review</span></div>
+    <div class="stat accent-green"><span class="stat-value">@Model.Accepted</span><span class="stat-label">Accepted</span></div>
 </div>
 
 <div class="row">
     <div class="col-lg-8">
         <section class="irb-card">
             <div class="irb-card-header">
-                <h2>@(isCoPI ? "Proposals shared with me" : "My submissions")</h2>
-                <span class="hint">Select a proposal to view its status and documents</span>
+                <h2>@(isCoPI ? "Proposals shared with me" : "My recent submissions")</h2>
+                @if (Model.Total > 0)
+                {
+                    <a class="hint" asp-controller="Protocols" asp-action="Index">View all (@Model.Total)</a>
+                }
             </div>
 
-            <div class="table-responsive">
-                <table class="table irb-table">
-                    <thead>
-                        <tr>
-                            <th>Protocol #</th>
-                            <th>Title</th>
-                            <th>Submitted</th>
-                            <th>Status</th>
-                            <th></th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        @* TODO: sample rows. Replace with @foreach over the user's protocols.
-                           Each "View" button should load that protocol into #submissionModal (use data-protocol-id). *@
-                        <tr>
-                            <td class="protocol-num">2026-014</td>
-                            <td class="protocol-title">Effects of bilingual instruction on reading outcomes</td>
-                            <td>Sep 12, 2026</td>
-                            <td><span class="status status-under-review">Under review</span></td>
-                            <td class="text-end"><button type="button" class="btn btn-sm btn-outline-primary" data-bs-toggle="modal" data-bs-target="#submissionModal" data-protocol-id="2026-014">View</button></td>
-                        </tr>
-                        <tr>
-                            <td class="protocol-num">2026-011</td>
-                            <td class="protocol-title">Student stress levels during finals week</td>
-                            <td>Aug 28, 2026</td>
-                            <td><span class="status status-assigned">Reviewer assigned</span></td>
-                            <td class="text-end"><button type="button" class="btn btn-sm btn-outline-primary" data-bs-toggle="modal" data-bs-target="#submissionModal" data-protocol-id="2026-011">View</button></td>
-                        </tr>
-                        <tr>
-                            <td class="protocol-num">2026-007</td>
-                            <td class="protocol-title">Community health survey of Laredo border families</td>
-                            <td>Jul 03, 2026</td>
-                            <td><span class="status status-accepted">Accepted</span></td>
-                            <td class="text-end"><button type="button" class="btn btn-sm btn-outline-primary" data-bs-toggle="modal" data-bs-target="#submissionModal" data-protocol-id="2026-007">View</button></td>
-                        </tr>
-                        <tr>
-                            <td class="protocol-num">2026-002</td>
-                            <td class="protocol-title">Social media use and sleep quality in undergraduates</td>
-                            <td>Jun 15, 2026</td>
-                            <td><span class="status status-submitted">Submitted</span></td>
-                            <td class="text-end"><button type="button" class="btn btn-sm btn-outline-primary" data-bs-toggle="modal" data-bs-target="#submissionModal" data-protocol-id="2026-002">View</button></td>
-                        </tr>
-                    </tbody>
-                </table>
-            </div>
+            @if (Model.Total == 0 && !Model.LoadFailed)
+            {
+                <div class="text-center py-4">
+                    @if (isCoPI)
+                    {
+                        <p class="text-muted mb-0">No PI has added you to a proposal yet. Once they do, it will appear here.</p>
+                    }
+                    else
+                    {
+                        <p class="text-muted mb-3">You haven't submitted any proposals yet.</p>
+                        <a class="btn btn-irb" asp-controller="Protocols" asp-action="Create">Submit your first proposal</a>
+                    }
+                </div>
+            }
+            else if (Model.Total > 0)
+            {
+                <div class="table-responsive">
+                    <table class="table irb-table">
+                        <thead>
+                            <tr>
+                                <th>Protocol #</th>
+                                <th>Title</th>
+                                <th>Submitted</th>
+                                <th>Status</th>
+                                <th></th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var p in Model.Recent)
+                            {
+                                <tr>
+                                    <td class="protocol-num">@p.ProtocolNumber</td>
+                                    <td class="protocol-title">@p.Title</td>
+                                    <td>@DisplayFormat.Date(p.SubmissionDate)</td>
+                                    <td><span class="status @ProtocolStatuses.CssClass(p.CurrentStatus)">@p.CurrentStatus</span></td>
+                                    <td class="text-end">
+                                        <button type="button" class="btn btn-sm btn-outline-primary"
+                                                data-bs-toggle="modal" data-bs-target="#submissionModal" data-protocol-id="@p.Id">View</button>
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
         </section>
     </div>
 
     <div class="col-lg-4">
         <section class="irb-card">
             <div class="irb-card-header">
-                <h2>Recent feedback</h2>
+                <h2>Recent activity</h2>
             </div>
-            @* TODO: sample feedback. Replace with feedback from ORSP admins on the user's protocols. *@
-            <ul class="irb-list">
-                <li>
-                    <div class="meta">2026-014 · ORSP Admin · Sep 20</div>
-                    Please attach the Spanish version of the consent form.
-                </li>
-                <li>
-                    <div class="meta">2026-007 · ORSP Admin · Jul 30</div>
-                    Approved. Remember to submit a continuing review in 12 months.
-                </li>
-            </ul>
+            @if (!Model.RecentActivity.Any())
+            {
+                <p class="text-muted mb-0">Status updates on your proposals will appear here.</p>
+            }
+            else
+            {
+                <ul class="irb-list">
+                    @foreach (var (protocol, change) in Model.RecentActivity)
+                    {
+                        <li>
+                            <div class="meta">@protocol.ProtocolNumber &middot; @DisplayFormat.Date(change.ChangedDate)</div>
+                            <span class="status @ProtocolStatuses.CssClass(change.Status)">@change.Status</span>
+                            @if (!string.IsNullOrWhiteSpace(change.Comments))
+                            {
+                                <div class="mt-1 small">@change.Comments</div>
+                            }
+                        </li>
+                    }
+                </ul>
+            }
         </section>
     </div>
 </div>

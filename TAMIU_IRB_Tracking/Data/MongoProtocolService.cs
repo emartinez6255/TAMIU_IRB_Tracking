@@ -165,6 +165,26 @@ namespace TAMIU_IRB_Tracking.Data
                       .SortByDescending(p => p.SubmissionDate)
                       .ToListAsync();
 
+        // One protocol by its database id, or null. Callers must still check the user may see it.
+        public async Task<MongoProtocol?> GetByIdAsync(string id)
+        {
+            if (!ObjectId.TryParse(id, out _)) return null;
+            return await _protocols.Find(p => p.Id == id).FirstOrDefaultAsync();
+        }
+
+        // Gives a Co-PI access to a protocol. The filter includes the PI's id, so only the
+        // protocol's own PI can add Co-PIs. Returns false if no such protocol belongs to that PI.
+        public async Task<bool> AddCoPIAsync(string protocolId, string piUserId, string coPiUserId)
+        {
+            var result = await _protocols.UpdateOneAsync(
+                p => p.Id == protocolId && p.PIUserId == piUserId,
+                Builders<MongoProtocol>.Update
+                    .AddToSet(p => p.CoPIUserIds, coPiUserId)
+                    .Set(p => p.LastUpdated, DateTime.UtcNow));
+
+            return result.MatchedCount == 1;
+        }
+
         // Every protocol (ORSP Admin view).
         public Task<List<MongoProtocol>> GetAllAsync() =>
             _protocols.Find(FilterDefinition<MongoProtocol>.Empty)
@@ -176,7 +196,7 @@ namespace TAMIU_IRB_Tracking.Data
             await _protocols.Find(p => p.Documents.Any(d => d.FileId == fileId))
                             .FirstOrDefaultAsync();
 
-        public Task<GridFSDownloadStream<ObjectId>> OpenFileAsync(string fileId) =>
+        public Task<GridFSDownloadStream> OpenFileAsync(string fileId) =>
             _files.OpenDownloadStreamAsync(ObjectId.Parse(fileId));
 
         // Atomically hands out 2026-001, 2026-002, ... so two PIs submitting at the

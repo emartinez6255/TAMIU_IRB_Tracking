@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using System.Text.Encodings.Web;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using TAMIU_IRB_Tracking.Authorization;
@@ -13,13 +14,17 @@ namespace TAMIU_IRB_Tracking.Controllers
     public class ProtocolsController : Controller
     {
         private readonly MongoProtocolService _protocols;
+        private readonly MongoUserService _users;
         private readonly ILogger<ProtocolsController> _logger;
 
-        public ProtocolsController(MongoProtocolService protocols, ILogger<ProtocolsController> logger)
+        public ProtocolsController(MongoProtocolService protocols, MongoUserService users, ILogger<ProtocolsController> logger)
         {
             _protocols = protocols;
+            _users = users;
             _logger = logger;
         }
+
+        private string CurrentUserId => User.FindFirstValue(ClaimTypes.NameIdentifier) ?? string.Empty;
 
         // List of protocols the signed-in user has access to.
         public async Task<IActionResult> Index()
@@ -28,6 +33,100 @@ namespace TAMIU_IRB_Tracking.Controllers
             var protocols = await _protocols.GetForUserAsync(userId);
             return View(protocols);
         }
+
+        // Contents of the View Submission / Check Status pop-up, loaded by site.js.
+        // Returns 404 (not 403) for proposals the user isn't on, so it doesn't reveal they exist.
+        [HttpGet]
+        public async Task<IActionResult> Details(string id)
+        {
+            var protocol = await _protocols.GetByIdAsync(id);
+            string userId = CurrentUserId;
+
+            if (protocol == null || (protocol.PIUserId != userId && !protocol.CoPIUserIds.Contains(userId)))
+                return NotFound();
+
+            return await DetailsPartialAsync(protocol, message: null);
+        }
+
+        private async Task<IActionResult> DetailsPartialAsync(MongoProtocol protocol, string? message)
+        {
+            ViewData["IsPI"] = protocol.PIUserId == CurrentUserId;
+            ViewData["CoPIs"] = await _users.GetUsersByIdsAsync(protocol.CoPIUserIds);
+            ViewData["CoPIMessage"] = message;
+            return PartialView("_SubmissionDetails", protocol);
+        }
+
+        // ---------- Add a Co-PI (PI only) ----------
+        // Step 1: the PI enters the Co-PI's exact email; we show the matching account to confirm.
+        // Step 2: the PI confirms; the Co-PI gets access to the protocol.
+        // Both steps check everything again on the server.
+
+        [HttpPost]
+        [Authorize(Policy = IrbRoles.PIPolicy)]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> FindCoPI(string protocolId, string email)
+        {
+            var protocol = await _protocols.GetByIdAsync(protocolId);
+            if (protocol == null || protocol.PIUserId != CurrentUserId)
+                return NotFound();
+
+            var candidate = string.IsNullOrWhiteSpace(email) ? null : await _users.GetUserByEmailAsync(email);
+            string? problem = CheckCoPICandidate(protocol, candidate);
+            if (problem != null)
+                return CoPIProblem(problem);
+
+            ViewData["ProtocolId"] = protocol.Id;
+            return PartialView("_CoPIConfirm", candidate);
+        }
+
+        [HttpPost]
+        [Authorize(Policy = IrbRoles.PIPolicy)]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> AddCoPI(string protocolId, string coPiUserId)
+        {
+            var protocol = await _protocols.GetByIdAsync(protocolId);
+            if (protocol == null || protocol.PIUserId != CurrentUserId)
+                return NotFound();
+
+            var candidate = await _users.GetUserByIdAsync(coPiUserId);
+            string? problem = CheckCoPICandidate(protocol, candidate);
+            if (problem != null)
+                return CoPIProblem(problem);
+
+            if (!await _protocols.AddCoPIAsync(protocol.Id!, CurrentUserId, candidate!.Id!))
+                return NotFound();
+
+            _logger.LogInformation("Co-PI {CoPI} added to protocol {Number} by {PI}",
+                candidate.Email, protocol.ProtocolNumber, User.FindFirstValue(ClaimTypes.Email));
+
+            var updated = await _protocols.GetByIdAsync(protocol.Id!);
+            return await DetailsPartialAsync(updated!, $"{candidate.FirstName} {candidate.LastName} was added as a Co-PI.");
+        }
+
+        // Returns a message explaining why this account can't be added, or null if it can.
+        // Unknown, inactive and non-researcher accounts get the same message, so the form
+        // can't be used to find out who has an account or what role they have.
+        private static string? CheckCoPICandidate(MongoProtocol protocol, MongoUser? candidate)
+        {
+            if (candidate?.Id == null || !candidate.IsActive ||
+                IrbRoles.Normalize(candidate.Role) is not (IrbRoles.PI or IrbRoles.CoPI))
+                return "No active researcher account uses that email. Ask your Co-PI to create an account first, then try again.";
+
+            if (candidate.Id == protocol.PIUserId)
+                return "That's your own account. You're already the PI on this proposal.";
+
+            if (protocol.CoPIUserIds.Contains(candidate.Id))
+                return $"{candidate.FirstName} {candidate.LastName} is already a Co-PI on this proposal.";
+
+            return null;
+        }
+
+        private ContentResult CoPIProblem(string message) => new()
+        {
+            StatusCode = StatusCodes.Status422UnprocessableEntity,
+            ContentType = "text/html",
+            Content = $"<div class=\"alert alert-warning mb-0\" role=\"alert\">{HtmlEncoder.Default.Encode(message)}</div>"
+        };
 
         // "Submit Proposal" page (PI only).
         [HttpGet]

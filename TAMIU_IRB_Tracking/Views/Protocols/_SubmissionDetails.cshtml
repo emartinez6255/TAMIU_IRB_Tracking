@@ -1,0 +1,160 @@
+@*
+    Inside of the View Submission / Check Status pop-up (#submissionModal).
+    Returned by ProtocolsController.Details and inserted by site.js.
+*@
+@using TAMIU_IRB_Tracking.Helpers
+@model MongoProtocol
+@{
+    // The review stages, in order. A protocol's current status decides how far along it is.
+    var stages = new[]
+    {
+        ProtocolStatuses.Submitted,
+        ProtocolStatuses.ReviewerAssigned,
+        ProtocolStatuses.UnderReview,
+        ProtocolStatuses.ReviewCompleted,
+        "Decision"
+    };
+
+    bool decided = Model.CurrentStatus is ProtocolStatuses.Accepted or ProtocolStatuses.Denied;
+    int currentIndex = decided ? 4 : Array.IndexOf(stages, Model.CurrentStatus);
+    if (currentIndex < 0) currentIndex = 0;
+
+    bool isPI = ViewData["IsPI"] as bool? ?? false;
+    var coPIs = ViewData["CoPIs"] as List<MongoUser> ?? new List<MongoUser>();
+    var coPIMessage = ViewData["CoPIMessage"] as string;
+
+    var history = Model.StatusHistory.OrderByDescending(h => h.ChangedDate).ToList();
+    var documents = Model.Documents
+        .OrderBy(d => d.Category switch { "ProtocolNarrative" => 0, "ConsentForm" => 1, "Recruitment" => 2, _ => 3 })
+        .ThenBy(d => d.FileName)
+        .ToList();
+}
+
+<div class="modal-header">
+    <h2 class="modal-title fs-5" id="submissionModalLabel">
+        <small>Protocol @Model.ProtocolNumber</small>
+        @Model.Title
+    </h2>
+    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+</div>
+
+<div class="modal-body">
+    <dl class="detail-grid">
+        <div><dt>Status</dt><dd><span class="status @ProtocolStatuses.CssClass(Model.CurrentStatus)">@Model.CurrentStatus</span></dd></div>
+        <div><dt>Submitted</dt><dd>@DisplayFormat.Date(Model.SubmissionDate)</dd></div>
+        <div><dt>Last updated</dt><dd>@DisplayFormat.Date(Model.LastUpdated)</dd></div>
+        <div><dt>Principal Investigator</dt><dd>@Model.PIName</dd></div>
+        <div><dt>Department</dt><dd>@Model.Department</dd></div>
+        <div><dt>Review type requested</dt><dd>@DisplayFormat.ReviewType(Model.ReviewType)</dd></div>
+        @if (Model.StartDate.HasValue || Model.EndDate.HasValue)
+        {
+            <div>
+                <dt>Study dates</dt>
+                <dd>@(Model.StartDate?.ToString("MMM d, yyyy") ?? "?") &ndash; @(Model.EndDate?.ToString("MMM d, yyyy") ?? "?")</dd>
+            </div>
+        }
+        @if (Model.ParticipantCount.HasValue)
+        {
+            <div><dt>Participants</dt><dd>@Model.ParticipantCount</dd></div>
+        }
+    </dl>
+
+    <p class="mb-0">@Model.Description</p>
+
+    <div class="modal-section">
+        <h3>Progress</h3>
+        <ol class="progress-steps" aria-label="Review progress">
+            @for (int i = 0; i < stages.Length; i++)
+            {
+                string label = i == 4 && decided ? Model.CurrentStatus : stages[i];
+                string css = i < currentIndex ? "done"
+                           : i == currentIndex ? (Model.CurrentStatus == ProtocolStatuses.Denied ? "denied" : decided ? "done" : "current")
+                           : "";
+                <li class="@css" aria-current="@(i == currentIndex ? "step" : null)">@label</li>
+            }
+        </ol>
+
+        <h3 class="mt-4">Status history</h3>
+        <ul class="irb-list">
+            @foreach (var h in history)
+            {
+                <li>
+                    <div class="d-flex justify-content-between flex-wrap gap-2">
+                        <span class="status @ProtocolStatuses.CssClass(h.Status)">@h.Status</span>
+                        <span class="meta">@DisplayFormat.DateAndTime(h.ChangedDate) &middot; @h.ChangedByName</span>
+                    </div>
+                    @if (!string.IsNullOrWhiteSpace(h.Comments))
+                    {
+                        <div class="mt-1">@h.Comments</div>
+                    }
+                </li>
+            }
+        </ul>
+    </div>
+
+    <div class="modal-section">
+        <h3>Documents</h3>
+        @if (documents.Count == 0)
+        {
+            <p class="text-muted mb-0">No documents were uploaded.</p>
+        }
+        @foreach (var d in documents)
+        {
+            <div class="doc-row">
+                <span>
+                    <span class="fw-semibold">@d.FileName</span>
+                    <span class="meta d-block">@DisplayFormat.DocumentCategory(d.Category) &middot; @DisplayFormat.FileSize(d.Length)</span>
+                </span>
+                <a class="btn btn-sm btn-outline-secondary" asp-controller="Documents" asp-action="Download" asp-route-id="@d.FileId">Download</a>
+            </div>
+        }
+    </div>
+
+    <div class="modal-section" data-copi-section>
+        <h3>Co-PIs</h3>
+
+        @if (!string.IsNullOrEmpty(coPIMessage))
+        {
+            <div class="alert alert-success" role="status">@coPIMessage</div>
+        }
+
+        @if (coPIs.Count == 0)
+        {
+            <p class="text-muted">No Co-PIs have been added.</p>
+        }
+        else
+        {
+            <ul class="irb-list mb-3">
+                @foreach (var c in coPIs)
+                {
+                    <li>@c.FirstName @c.LastName <span class="meta">&middot; @c.Email</span></li>
+                }
+            </ul>
+        }
+
+        @if (isPI)
+        {
+            <form method="post" asp-controller="Protocols" asp-action="FindCoPI" data-copi-lookup>
+                <input type="hidden" name="protocolId" value="@Model.Id" />
+                <label for="coPiEmail" class="form-label">Add a Co-PI by their TAMIU email</label>
+                <div class="input-group">
+                    <input type="email" class="form-control" id="coPiEmail" name="email" required
+                           autocomplete="off" placeholder="name@tamiu.edu" />
+                    <button type="submit" class="btn btn-outline-primary">Find account</button>
+                </div>
+                <div class="form-text">They must already have an account. Co-PIs can see this proposal, its status and its documents.</div>
+            </form>
+            <div class="mt-3" data-copi-result aria-live="polite"></div>
+        }
+    </div>
+
+    <div class="modal-section">
+        <h3>Feedback from ORSP</h3>
+        @* TODO: list feedback once the admin "Provide Feedback" feature saves it. *@
+        <p class="text-muted mb-0">No feedback yet. You'll see comments from the ORSP office here.</p>
+    </div>
+</div>
+
+<div class="modal-footer">
+    <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Close</button>
+</div>
