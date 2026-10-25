@@ -1,4 +1,138 @@
-﻿// Please see documentation at https://learn.microsoft.com/aspnet/core/client-side/bundling-and-minification
+// Please see documentation at https://learn.microsoft.com/aspnet/core/client-side/bundling-and-minification
 // for details on configuring this project to bundle and minify static web assets.
 
-// Write your JavaScript code.
+// Status buttons + search box on the Protocols page (Views/Protocols/Index.cshtml).
+// Filters the table rows in the browser and keeps the choice in the address (?status=...&q=...)
+// so a refresh or the Back button shows the same results.
+document.addEventListener('DOMContentLoaded', function () {
+    var container = document.querySelector('[data-protocol-filter]');
+    if (!container) return;
+
+    var buttons = container.querySelectorAll('[data-filter-status]');
+    var search = container.querySelector('[data-filter-search]');
+    var rows = container.querySelectorAll('tbody tr[data-status]');
+    var emptyRow = container.querySelector('[data-filter-empty]');
+
+    var params = new URLSearchParams(window.location.search);
+    var status = params.get('status') || '';
+    search.value = params.get('q') || '';
+
+    function apply() {
+        var text = search.value.trim().toLowerCase();
+        var shown = 0;
+
+        rows.forEach(function (row) {
+            var match = (!status || row.getAttribute('data-status') === status) &&
+                        (!text || row.getAttribute('data-search').indexOf(text) !== -1);
+            row.hidden = !match;
+            if (match) shown++;
+        });
+
+        if (emptyRow) emptyRow.hidden = shown > 0 || rows.length === 0;
+
+        buttons.forEach(function (button) {
+            var active = button.getAttribute('data-filter-status') === status;
+            button.classList.toggle('btn-dark', active);
+            button.classList.toggle('btn-outline-secondary', !active);
+            button.setAttribute('aria-pressed', active ? 'true' : 'false');
+        });
+
+        var url = new URL(window.location.href);
+        if (status) url.searchParams.set('status', status); else url.searchParams.delete('status');
+        if (text) url.searchParams.set('q', search.value.trim()); else url.searchParams.delete('q');
+        window.history.replaceState(null, '', url);
+    }
+
+    buttons.forEach(function (button) {
+        button.addEventListener('click', function () {
+            status = button.getAttribute('data-filter-status');
+            apply();
+        });
+    });
+    search.addEventListener('input', apply);
+
+    apply();
+});
+
+// Add a Co-PI, inside the submission pop-up (Views/Protocols/_SubmissionDetails.cshtml).
+// "Find account" shows the matching account to confirm; "Add as Co-PI" saves it and
+// reloads the pop-up so the new Co-PI is listed. Messages show in [data-copi-result].
+document.addEventListener('submit', function (event) {
+    var form = event.target;
+    if (!form.matches('[data-copi-lookup], [data-copi-add]')) return;
+    event.preventDefault();
+
+    var modal = document.getElementById('submissionModal');
+    var result = modal.querySelector('[data-copi-result]');
+    var button = form.querySelector('button[type="submit"]');
+    var isAdd = form.matches('[data-copi-add]');
+    button.disabled = true;
+
+    fetch(form.action, { method: 'POST', body: new FormData(form), credentials: 'same-origin' })
+        .then(function (response) {
+            if (response.redirected && response.url.indexOf('/Account/Login') !== -1) {
+                window.location.href = response.url;
+                throw new Error('login required');
+            }
+            return response.text().then(function (html) {
+                return { ok: response.ok, status: response.status, html: html };
+            });
+        })
+        .then(function (res) {
+            if (res.ok && isAdd) {
+                modal.querySelector('.modal-content').innerHTML = res.html;
+                var section = modal.querySelector('[data-copi-section]');
+                if (section) section.scrollIntoView({ block: 'nearest' });
+            } else if (res.ok || res.status === 422) {
+                result.innerHTML = res.html;   // confirmation card, or why the account can't be added
+            } else {
+                throw new Error('HTTP ' + res.status);
+            }
+        })
+        .catch(function (error) {
+            if (error.message === 'login required') return;
+            result.innerHTML = '<div class="alert alert-danger mb-0" role="alert">Something went wrong. Please try again.</div>';
+        })
+        .finally(function () {
+            button.disabled = false;
+        });
+});
+
+// View Submission / Check Status pop-up (Views/Shared/_SubmissionModal.cshtml).
+// Loads the clicked protocol's details from the server each time the pop-up opens.
+document.addEventListener('show.bs.modal', function (event) {
+    var modal = event.target;
+    if (modal.id !== 'submissionModal') return;
+
+    var trigger = event.relatedTarget;
+    var protocolId = trigger ? trigger.getAttribute('data-protocol-id') : null;
+    var content = modal.querySelector('.modal-content');
+
+    content.innerHTML =
+        '<div class="modal-body text-center py-5">' +
+        '<div class="spinner-border" role="status"><span class="visually-hidden">Loading...</span></div>' +
+        '</div>';
+
+    if (!protocolId) return;
+
+    fetch(modal.getAttribute('data-details-url') + '/' + encodeURIComponent(protocolId), { credentials: 'same-origin' })
+        .then(function (response) {
+            // Login expired: the server redirected to the login page, so go there.
+            if (response.redirected && response.url.indexOf('/Account/Login') !== -1) {
+                window.location.href = response.url;
+                throw new Error('login required');
+            }
+            if (!response.ok) throw new Error('HTTP ' + response.status);
+            return response.text();
+        })
+        .then(function (html) {
+            content.innerHTML = html;
+        })
+        .catch(function (error) {
+            if (error.message === 'login required') return;
+            content.innerHTML =
+                '<div class="modal-header"><h2 class="modal-title fs-5" id="submissionModalLabel">Couldn\'t load this proposal</h2>' +
+                '<button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button></div>' +
+                '<div class="modal-body">Please close this window and try again. If it keeps happening, check your connection to the database.</div>';
+        });
+});

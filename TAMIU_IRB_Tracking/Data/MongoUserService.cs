@@ -1,4 +1,5 @@
 ﻿using Microsoft.AspNetCore.Identity;
+using MongoDB.Bson;
 using MongoDB.Driver;
 using TAMIU_IRB_Tracking.Models;
 
@@ -32,6 +33,21 @@ namespace TAMIU_IRB_Tracking.Data
             return await _users
                 .Find(u => u.Email == normalized, CaseInsensitive)
                 .FirstOrDefaultAsync();
+        }
+
+        public async Task<MongoUser?> GetUserByIdAsync(string id)
+        {
+            if (!ObjectId.TryParse(id, out _)) return null;
+            return await _users.Find(u => u.Id == id).FirstOrDefaultAsync();
+        }
+
+        // Used to show the names of a protocol's Co-PIs.
+        public async Task<List<MongoUser>> GetUsersByIdsAsync(IEnumerable<string> ids)
+        {
+            var valid = ids.Where(id => ObjectId.TryParse(id, out _)).Distinct().ToList();
+            if (valid.Count == 0) return new List<MongoUser>();
+
+            return await _users.Find(u => valid.Contains(u.Id!)).ToListAsync();
         }
 
         public async Task CreateUserAsync(

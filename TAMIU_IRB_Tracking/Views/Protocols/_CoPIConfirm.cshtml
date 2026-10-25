@@ -1,0 +1,18 @@
+@*
+    Step 2 of Add a Co-PI: shows the account that matched the email so the PI can confirm.
+    Returned by ProtocolsController.FindCoPI and shown inside the submission pop-up.
+*@
+@model MongoUser
+
+<div class="doc-row">
+    <span>
+        <span class="fw-semibold">@Model.FirstName @Model.LastName</span>
+        <span class="meta d-block">@Model.Email</span>
+    </span>
+    <form method="post" asp-controller="Protocols" asp-action="AddCoPI" data-copi-add>
+        <input type="hidden" name="protocolId" value="@ViewData["ProtocolId"]" />
+        <input type="hidden" name="coPiUserId" value="@Model.Id" />
+        <button type="submit" class="btn btn-sm btn-irb">Add as Co-PI</button>
+    </form>
+</div>
+<div class="form-text">Check that this is the right person before adding them.</div>

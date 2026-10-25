@@ -3,13 +3,21 @@
     Selecting one opens the same pop-up as the dashboard (View Submission / Check Status).
 *@
 @using System.Security.Claims
+@using TAMIU_IRB_Tracking.Helpers
 @model List<MongoProtocol>
 @{
     ViewData["Title"] = "Protocols";
     string currentUserId = User.FindFirstValue(ClaimTypes.NameIdentifier) ?? "";
 
-    static string FormatSize(long bytes) =>
-        bytes >= 1024 * 1024 ? $"{bytes / (1024.0 * 1024):0.0} MB" : $"{Math.Max(1, bytes / 1024)} KB";
+    var statusFilters = new[]
+    {
+        ProtocolStatuses.Submitted,
+        ProtocolStatuses.ReviewerAssigned,
+        ProtocolStatuses.UnderReview,
+        ProtocolStatuses.ReviewCompleted,
+        ProtocolStatuses.Accepted,
+        ProtocolStatuses.Denied
+    };
 }
 
 @if (TempData["SubmittedNumber"] is string submittedNumber)
@@ -30,18 +38,20 @@
     </div>
 </div>
 
-<section class="irb-card">
+<section class="irb-card" data-protocol-filter>
+    @* Status buttons and search box filter the table in the browser (site.js). *@
     <div class="irb-card-header">
-        @* TODO: status filter buttons. Wire them up to filter the table (by query string or JS). *@
         <div class="btn-group flex-wrap" role="group" aria-label="Filter by status">
-            <button type="button" class="btn btn-sm btn-dark">All</button>
-            <button type="button" class="btn btn-sm btn-outline-secondary">Submitted</button>
-            <button type="button" class="btn btn-sm btn-outline-secondary">Under review</button>
-            <button type="button" class="btn btn-sm btn-outline-secondary">Review completed</button>
-            <button type="button" class="btn btn-sm btn-outline-secondary">Accepted</button>
-            <button type="button" class="btn btn-sm btn-outline-secondary">Denied</button>
+            <button type="button" class="btn btn-sm btn-dark" data-filter-status="" aria-pressed="true">All (@Model.Count)</button>
+            @foreach (var status in statusFilters)
+            {
+                <button type="button" class="btn btn-sm btn-outline-secondary" data-filter-status="@status" aria-pressed="false">
+                    @status (@Model.Count(p => p.CurrentStatus == status))
+                </button>
+            }
         </div>
-        <input type="search" class="form-control form-control-sm w-auto" placeholder="Filter by title or #" aria-label="Filter protocols">
+        <input type="search" class="form-control form-control-sm w-auto" data-filter-search
+               placeholder="Filter by title or #" aria-label="Filter protocols by title or number">
     </div>
 
     <div class="table-responsive">
@@ -69,7 +79,7 @@
                 }
                 @foreach (var p in Model)
                 {
-                    <tr>
+                    <tr data-status="@p.CurrentStatus" data-search="@($"{p.ProtocolNumber} {p.Title}".ToLowerInvariant())">
                         <td class="protocol-num">@p.ProtocolNumber</td>
                         <td class="protocol-title">
                             @p.Title
@@ -80,17 +90,23 @@
                                     {
                                         <li>
                                             <a asp-controller="Documents" asp-action="Download" asp-route-id="@d.FileId">@d.FileName</a>
-                                            <span class="text-muted">(@FormatSize(d.Length))</span>
+                                            <span class="text-muted">(@DisplayFormat.FileSize(d.Length))</span>
                                         </li>
                                     }
                                 </ul>
                             }
                         </td>
                         <td>@(p.PIUserId == currentUserId ? "PI" : "Co-PI")</td>
-                        <td>@p.SubmissionDate.ToLocalTime().ToString("MMM dd, yyyy")</td>
-                        <td>@p.LastUpdated.ToLocalTime().ToString("MMM dd, yyyy")</td>
+                        <td>@DisplayFormat.Date(p.SubmissionDate)</td>
+                        <td>@DisplayFormat.Date(p.LastUpdated)</td>
                         <td><span class="status @ProtocolStatuses.CssClass(p.CurrentStatus)">@p.CurrentStatus</span></td>
-                        <td class="text-end"><button type="button" class="btn btn-sm btn-outline-primary" data-bs-toggle="modal" data-bs-target="#submissionModal" data-protocol-id="@p.ProtocolNumber">View</button></td>
+                        <td class="text-end"><button type="button" class="btn btn-sm btn-outline-primary" data-bs-toggle="modal" data-bs-target="#submissionModal" data-protocol-id="@p.Id">View</button></td>
+                    </tr>
+                }
+                @if (Model.Count > 0)
+                {
+                    <tr data-filter-empty hidden>
+                        <td colspan="7" class="text-center text-muted py-4">No proposals match this filter.</td>
                     </tr>
                 }
             </tbody>
