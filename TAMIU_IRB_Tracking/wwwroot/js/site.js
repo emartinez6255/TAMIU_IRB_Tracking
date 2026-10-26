@@ -66,7 +66,7 @@ document.addEventListener('submit', function (event) {
     var result = modal.querySelector('[data-copi-result]');
     var button = form.querySelector('button[type="submit"]');
     var isAdd = form.matches('[data-copi-add]');
-    button.disabled = true;
+    if (button) button.disabled = true;
 
     fetch(form.action, { method: 'POST', body: new FormData(form), credentials: 'same-origin' })
         .then(function (response) {
@@ -94,7 +94,7 @@ document.addEventListener('submit', function (event) {
             result.innerHTML = '<div class="alert alert-danger mb-0" role="alert">Something went wrong. Please try again.</div>';
         })
         .finally(function () {
-            button.disabled = false;
+            if (button) button.disabled = false;
         });
 });
 
@@ -141,19 +141,23 @@ document.addEventListener('show.bs.modal', function (event) {
 // Views/Admin/_ProtocolDetails.cshtml and Views/Reviewer/_ProtocolDetails.cshtml).
 // The server answers with the refreshed pop-up (200) or a message saying why not (422),
 // which is shown in the form's [data-action-result].
+// Any form with data-confirm asks first. (Inline onsubmit handlers would be blocked by the
+// Content-Security-Policy set in Program.cs.)
 document.addEventListener('submit', function (event) {
     var form = event.target;
+    var confirmText = form.getAttribute('data-confirm');
+    if (confirmText && !window.confirm(confirmText)) {
+        event.preventDefault();
+        return;
+    }
     if (!form.matches('[data-modal-action]')) return;
     event.preventDefault();
-
-    var confirmText = form.getAttribute('data-confirm');
-    if (confirmText && !window.confirm(confirmText)) return;
 
     var modal = form.closest('.modal');
     var content = modal.querySelector('.modal-content');
     var result = form.querySelector('[data-action-result]');
     var button = form.querySelector('button[type="submit"]');
-    button.disabled = true;
+    if (button) button.disabled = true;
 
     fetch(form.action, { method: 'POST', body: new FormData(form), credentials: 'same-origin' })
         .then(function (response) {
@@ -181,7 +185,7 @@ document.addEventListener('submit', function (event) {
             if (result) result.innerHTML = '<div class="alert alert-danger mb-0" role="alert">Something went wrong. Please try again.</div>';
         })
         .finally(function () {
-            button.disabled = false;
+            if (button) button.disabled = false;
         });
 });
 

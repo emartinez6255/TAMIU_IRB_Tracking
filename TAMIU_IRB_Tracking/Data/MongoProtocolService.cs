@@ -470,7 +470,7 @@ namespace TAMIU_IRB_Tracking.Data
             var entry = new ProtocolReviewer
             {
                 ReviewerUserId = reviewerId,
-                ReviewerName = $"{reviewer.FirstName} {reviewer.LastName}".Trim(),
+                ReviewerName = reviewer.FullName,
                 ReviewerEmail = reviewer.Email,
                 Status = ReviewerAssignmentStatuses.Pending,
                 AssignedByUserId = adminUserId,

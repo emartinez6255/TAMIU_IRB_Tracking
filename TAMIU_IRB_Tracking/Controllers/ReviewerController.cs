@@ -1,8 +1,8 @@
-using System.Text.Encodings.Web;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using TAMIU_IRB_Tracking.Authorization;
 using TAMIU_IRB_Tracking.Data;
+using TAMIU_IRB_Tracking.Helpers;
 using TAMIU_IRB_Tracking.Models;
 
 namespace TAMIU_IRB_Tracking.Controllers
@@ -51,12 +51,7 @@ namespace TAMIU_IRB_Tracking.Controllers
             return PartialView("_ProtocolDetails", protocol);
         }
 
-        private ContentResult Rejected(string message) => new()
-        {
-            StatusCode = StatusCodes.Status422UnprocessableEntity,
-            ContentType = "text/html",
-            Content = $"<div class=\"alert alert-warning mb-0\" role=\"alert\">{HtmlEncoder.Default.Encode(message)}</div>"
-        };
+        private static ContentResult Rejected(string message) => PopupResults.Problem(message);
 
         // Accept or decline a pending assignment (buttons on the reviewer dashboard).
         // The admin who made the assignment, and any other admin monitoring the proposal, is notified.

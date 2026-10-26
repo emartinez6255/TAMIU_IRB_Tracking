@@ -70,7 +70,7 @@
                                     <button type="submit" class="btn btn-sm btn-success">Accept</button>
                                 </form>
                                 <form method="post" asp-controller="Reviewer" asp-action="Respond"
-                                      onsubmit="return confirm('Decline this review assignment? The ORSP office will be notified.');">
+                                      data-confirm="Decline this review assignment? The ORSP office will be notified.">
                                     <input type="hidden" name="protocolId" value="@p.Id" />
                                     <input type="hidden" name="decision" value="decline" />
                                     <button type="submit" class="btn btn-sm btn-outline-danger">Decline</button>

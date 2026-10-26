@@ -89,11 +89,11 @@
                 @foreach (var c in coPIs)
                 {
                     <li class="assignment">
-                        <span>@c.FirstName @c.LastName <span class="meta">&middot; @c.Email</span></span>
+                        <span>@c.FullName <span class="meta">&middot; @c.Email</span></span>
                         @if (isMonitored)
                         {
                             <form method="post" asp-controller="Admin" asp-action="RemoveCoPI" data-modal-action
-                                  data-confirm="Remove @c.FirstName @c.LastName as a Co-PI on this proposal?">
+                                  data-confirm="Remove @c.FullName as a Co-PI on this proposal?">
                                 <input type="hidden" name="protocolId" value="@Model.Id" />
                                 <input type="hidden" name="coPiUserId" value="@c.Id" />
                                 <button type="submit" class="btn btn-sm btn-outline-danger">Remove</button>

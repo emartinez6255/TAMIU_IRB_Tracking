@@ -22,5 +22,9 @@ namespace TAMIU_IRB_Tracking.Models
         public DateTime CreatedDate { get; set; } = DateTime.UtcNow;
 
         public bool IsActive { get; set; } = true;
+
+        // "First Last" for messages and pages. Not stored in MongoDB.
+        [BsonIgnore]
+        public string FullName => $"{FirstName} {LastName}".Trim();
     }
-}
+}

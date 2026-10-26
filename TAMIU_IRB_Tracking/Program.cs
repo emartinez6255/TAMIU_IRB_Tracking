@@ -73,7 +73,7 @@ builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationSc
 
             string cookieRole = context.Principal?.FindFirstValue(ClaimTypes.Role) ?? string.Empty;
             string cookieName = context.Principal?.FindFirstValue(ClaimTypes.Name) ?? string.Empty;
-            if (cookieRole != (user.Role ?? string.Empty) || cookieName != $"{user.FirstName} {user.LastName}".Trim())
+            if (cookieRole != (user.Role ?? string.Empty) || cookieName != user.FullName)
             {
                 context.ReplacePrincipal(IrbClaims.CreatePrincipal(user));
             }

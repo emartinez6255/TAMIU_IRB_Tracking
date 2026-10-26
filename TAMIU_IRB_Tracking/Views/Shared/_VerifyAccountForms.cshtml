@@ -1,0 +1,32 @@
+@*
+    Verify / Remove buttons for an account that is waiting for verification.
+    Used on the admin dashboard and the Accounts page (AdminController.UpdateUser).
+*@
+@model (MongoUser User, string ReturnUrl)
+@{
+    var u = Model.User;
+}
+
+<div class="d-flex gap-2 justify-content-end flex-wrap">
+    <form method="post" asp-controller="Admin" asp-action="UpdateUser" class="d-flex gap-2">
+        <input type="hidden" name="userId" value="@u.Id" />
+        <input type="hidden" name="isActive" value="true" />
+        <input type="hidden" name="returnUrl" value="@Model.ReturnUrl" />
+        <select class="form-select form-select-sm w-auto" name="role" required aria-label="Role for @u.FullName">
+            <option value="" selected disabled>Choose a role</option>
+            @foreach (var (value, label) in IrbRoles.AssignableRoles)
+            {
+                <option value="@value">@label</option>
+            }
+        </select>
+        <button type="submit" class="btn btn-sm btn-success">Verify</button>
+    </form>
+    <form method="post" asp-controller="Admin" asp-action="UpdateUser"
+          data-confirm="Deactivate @u.FullName's account? They will not be able to sign in.">
+        <input type="hidden" name="userId" value="@u.Id" />
+        <input type="hidden" name="role" value="@IrbRoles.Unverified" />
+        <input type="hidden" name="isActive" value="false" />
+        <input type="hidden" name="returnUrl" value="@Model.ReturnUrl" />
+        <button type="submit" class="btn btn-sm btn-outline-danger">Remove</button>
+    </form>
+</div>

@@ -1,8 +1,8 @@
-using System.Text.Encodings.Web;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using TAMIU_IRB_Tracking.Authorization;
 using TAMIU_IRB_Tracking.Data;
+using TAMIU_IRB_Tracking.Helpers;
 using TAMIU_IRB_Tracking.Models;
 
 namespace TAMIU_IRB_Tracking.Controllers
@@ -67,13 +67,18 @@ namespace TAMIU_IRB_Tracking.Controllers
             return await DetailsPartialAsync(updated, message);
         }
 
-        // 422 + a short message, shown by site.js next to the form that was submitted.
-        private ContentResult Rejected(string message) => new()
+        private static ContentResult Rejected(string message) => PopupResults.Problem(message);
+
+        // Loads a proposal for one of the management actions below. Those only work on proposals the
+        // admin is monitoring, so anything else comes back as a result to return instead.
+        private async Task<(MongoProtocol? Protocol, IActionResult? Error)> LoadMonitoredAsync(string protocolId)
         {
-            StatusCode = StatusCodes.Status422UnprocessableEntity,
-            ContentType = "text/html",
-            Content = $"<div class=\"alert alert-warning mb-0\" role=\"alert\">{HtmlEncoder.Default.Encode(message)}</div>"
-        };
+            var protocol = await _protocols.GetByIdAsync(protocolId);
+            if (protocol == null) return (null, NotFound());
+            if (!protocol.IsMonitoredBy(CurrentUserId))
+                return (null, Rejected("Click \"Monitor Proposal\" first. Only monitored proposals can be managed."));
+            return (protocol, null);
+        }
 
         // Monitor Proposal / Stop monitoring (Search use case, step 8).
         [HttpPost]
@@ -98,11 +103,8 @@ namespace TAMIU_IRB_Tracking.Controllers
         [ValidateAntiForgeryToken]
         public async Task<IActionResult> AssignReviewer(string protocolId, string email)
         {
-            var protocol = await _protocols.GetByIdAsync(protocolId);
-            if (protocol == null) return NotFound();
-
-            if (!protocol.IsMonitoredBy(CurrentUserId))
-                return Rejected("Click \"Monitor Proposal\" first. Only monitored proposals can be managed.");
+            var (protocol, error) = await LoadMonitoredAsync(protocolId);
+            if (protocol == null) return error!;
 
             if (protocol.IsDecided)
                 return Rejected("This proposal already has a final decision, so no reviewer can be assigned.");
@@ -111,7 +113,7 @@ namespace TAMIU_IRB_Tracking.Controllers
             if (reviewer?.Id == null || !reviewer.IsActive || IrbRoles.Normalize(reviewer.Role) != IrbRoles.Reviewer)
                 return Rejected("No active IRB Reviewer account uses that email. Enter the reviewer's full TAMIU email address.");
 
-            string reviewerName = $"{reviewer.FirstName} {reviewer.LastName}".Trim();
+            string reviewerName = reviewer.FullName;
 
             if (protocol.ActiveReviewers().Any(r => r.ReviewerUserId == reviewer.Id))
                 return Rejected($"{reviewerName} is already assigned to this proposal.");
@@ -135,11 +137,8 @@ namespace TAMIU_IRB_Tracking.Controllers
         [ValidateAntiForgeryToken]
         public async Task<IActionResult> RemoveCoPI(string protocolId, string coPiUserId)
         {
-            var protocol = await _protocols.GetByIdAsync(protocolId);
-            if (protocol == null) return NotFound();
-
-            if (!protocol.IsMonitoredBy(CurrentUserId))
-                return Rejected("Click \"Monitor Proposal\" first. Only monitored proposals can be managed.");
+            var (protocol, error) = await LoadMonitoredAsync(protocolId);
+            if (protocol == null) return error!;
 
             if (string.IsNullOrEmpty(coPiUserId) || !protocol.CoPIUserIds.Contains(coPiUserId))
                 return Rejected("That person is not a Co-PI on this proposal.");
@@ -147,7 +146,7 @@ namespace TAMIU_IRB_Tracking.Controllers
             await _protocols.RemoveCoPIAsync(protocol.Id!, coPiUserId);
 
             var removed = await _users.GetUserByIdAsync(coPiUserId);
-            string removedName = removed == null ? "A Co-PI" : $"{removed.FirstName} {removed.LastName}".Trim();
+            string removedName = removed?.FullName ?? "A Co-PI";
 
             await _notifications.NotifyAsync(coPiUserId, "Removed from a proposal",
                 $"ORSP removed you as a Co-PI on protocol {protocol.ProtocolNumber}: {protocol.Title}.", protocol);
@@ -164,11 +163,8 @@ namespace TAMIU_IRB_Tracking.Controllers
         [ValidateAntiForgeryToken]
         public async Task<IActionResult> Decide(string protocolId, string status)
         {
-            var protocol = await _protocols.GetByIdAsync(protocolId);
-            if (protocol == null) return NotFound();
-
-            if (!protocol.IsMonitoredBy(CurrentUserId))
-                return Rejected("Click \"Monitor Proposal\" first. Only monitored proposals can be managed.");
+            var (protocol, error) = await LoadMonitoredAsync(protocolId);
+            if (protocol == null) return error!;
 
             if (!ProtocolStatuses.AdminCanSet.Contains(status))
                 return Rejected("Choose Accepted or Denied.");
@@ -194,11 +190,8 @@ namespace TAMIU_IRB_Tracking.Controllers
         [ValidateAntiForgeryToken]
         public async Task<IActionResult> AddFeedback(string protocolId, string text)
         {
-            var protocol = await _protocols.GetByIdAsync(protocolId);
-            if (protocol == null) return NotFound();
-
-            if (!protocol.IsMonitoredBy(CurrentUserId))
-                return Rejected("Click \"Monitor Proposal\" first. Only monitored proposals can be managed.");
+            var (protocol, error) = await LoadMonitoredAsync(protocolId);
+            if (protocol == null) return error!;
 
             text = (text ?? string.Empty).Trim();
             if (text.Length == 0)
@@ -260,7 +253,7 @@ namespace TAMIU_IRB_Tracking.Controllers
             await _users.UpdateRoleAndStatusAsync(target.Id!, role, isActive);
             await _audit.LogAsync(User, AuditActions.UserUpdated, details: $"role={role}; active={isActive}", targetUserId: target.Id);
 
-            string targetName = $"{target.FirstName} {target.LastName}".Trim();
+            string targetName = target.FullName;
             if (isActive && !wasVerified && IrbRoles.Normalize(role) != null)
             {
                 await _notifications.NotifyAsync(target.Id!, "Your account has been verified",

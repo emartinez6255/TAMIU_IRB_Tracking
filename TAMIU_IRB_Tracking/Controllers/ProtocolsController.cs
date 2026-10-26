@@ -1,9 +1,9 @@
-using System.Text.Encodings.Web;
-using Microsoft.AspNetCore.Authorization;
+﻿using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
 using TAMIU_IRB_Tracking.Authorization;
 using TAMIU_IRB_Tracking.Data;
+using TAMIU_IRB_Tracking.Helpers;
 using TAMIU_IRB_Tracking.Models;
 using TAMIU_IRB_Tracking.Security;
 
@@ -137,12 +137,7 @@ namespace TAMIU_IRB_Tracking.Controllers
             return null;
         }
 
-        private ContentResult CoPIProblem(string message) => new()
-        {
-            StatusCode = StatusCodes.Status422UnprocessableEntity,
-            ContentType = "text/html",
-            Content = $"<div class=\"alert alert-warning mb-0\" role=\"alert\">{HtmlEncoder.Default.Encode(message)}</div>"
-        };
+        private static ContentResult CoPIProblem(string message) => PopupResults.Problem(message);
 
         // "Submit Proposal" page (PI only).
         [HttpGet]

@@ -140,33 +140,11 @@
                             @foreach (var u in Model.PendingUsers)
                             {
                                 <tr>
-                                    <td>@u.FirstName @u.LastName</td>
+                                    <td>@u.FullName</td>
                                     <td>@u.Email</td>
                                     <td class="text-muted">@(string.IsNullOrWhiteSpace(u.Role) ? "Not given" : u.Role)</td>
                                     <td class="text-end">
-                                        <div class="d-flex gap-2 justify-content-end flex-wrap">
-                                            <form method="post" asp-controller="Admin" asp-action="UpdateUser" class="d-flex gap-2">
-                                                <input type="hidden" name="userId" value="@u.Id" />
-                                                <input type="hidden" name="isActive" value="true" />
-                                                <input type="hidden" name="returnUrl" value="@returnUrl" />
-                                                <select class="form-select form-select-sm w-auto" name="role" required aria-label="Role for @u.FirstName @u.LastName">
-                                                    <option value="" selected disabled>Choose a role</option>
-                                                    @foreach (var (value, label) in IrbRoles.AssignableRoles)
-                                                    {
-                                                        <option value="@value">@label</option>
-                                                    }
-                                                </select>
-                                                <button type="submit" class="btn btn-sm btn-success">Verify</button>
-                                            </form>
-                                            <form method="post" asp-controller="Admin" asp-action="UpdateUser"
-                                                  onsubmit="return confirm('Deactivate this account? They will not be able to sign in.');">
-                                                <input type="hidden" name="userId" value="@u.Id" />
-                                                <input type="hidden" name="role" value="@IrbRoles.Unverified" />
-                                                <input type="hidden" name="isActive" value="false" />
-                                                <input type="hidden" name="returnUrl" value="@returnUrl" />
-                                                <button type="submit" class="btn btn-sm btn-outline-danger">Remove</button>
-                                            </form>
-                                        </div>
+                                        <partial name="_VerifyAccountForms" model="(u, returnUrl)" />
                                     </td>
                                 </tr>
                             }

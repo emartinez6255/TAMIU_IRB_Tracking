@@ -59,34 +59,12 @@
                     @foreach (var u in pending)
                     {
                         <tr>
-                            <td>@u.FirstName @u.LastName</td>
+                            <td>@u.FullName</td>
                             <td>@u.Email</td>
                             <td class="text-muted">@(string.IsNullOrWhiteSpace(u.Role) ? "Not given" : u.Role)</td>
                             <td>@DisplayFormat.Date(u.CreatedDate)</td>
                             <td class="text-end">
-                                <div class="d-flex gap-2 justify-content-end flex-wrap">
-                                    <form method="post" asp-controller="Admin" asp-action="UpdateUser" class="d-flex gap-2">
-                                        <input type="hidden" name="userId" value="@u.Id" />
-                                        <input type="hidden" name="isActive" value="true" />
-                                        <input type="hidden" name="returnUrl" value="@returnUrl" />
-                                        <select class="form-select form-select-sm w-auto" name="role" required aria-label="Role for @u.FirstName @u.LastName">
-                                            <option value="" selected disabled>Choose a role</option>
-                                            @foreach (var (value, label) in IrbRoles.AssignableRoles)
-                                            {
-                                                <option value="@value">@label</option>
-                                            }
-                                        </select>
-                                        <button type="submit" class="btn btn-sm btn-success">Verify</button>
-                                    </form>
-                                    <form method="post" asp-controller="Admin" asp-action="UpdateUser"
-                                          onsubmit="return confirm('Deactivate this account? They will not be able to sign in.');">
-                                        <input type="hidden" name="userId" value="@u.Id" />
-                                        <input type="hidden" name="role" value="@IrbRoles.Unverified" />
-                                        <input type="hidden" name="isActive" value="false" />
-                                        <input type="hidden" name="returnUrl" value="@returnUrl" />
-                                        <button type="submit" class="btn btn-sm btn-outline-danger">Remove</button>
-                                    </form>
-                                </div>
+                                <partial name="_VerifyAccountForms" model="(u, returnUrl)" />
                             </td>
                         </tr>
                     }
@@ -120,7 +98,7 @@
                     string? normalized = IrbRoles.Normalize(u.Role);
                     <tr class="@(u.IsActive ? "" : "table-secondary")">
                         <td>
-                            @u.FirstName @u.LastName
+                            @u.FullName
                             @if (isSelf)
                             {
                                 <span class="badge text-bg-light border ms-1">You</span>
@@ -138,7 +116,7 @@
                                   class="d-flex gap-2 align-items-center justify-content-end flex-wrap">
                                 <input type="hidden" name="userId" value="@u.Id" />
                                 <input type="hidden" name="returnUrl" value="@returnUrl" />
-                                <select class="form-select form-select-sm w-auto" name="role" aria-label="Role for @u.FirstName @u.LastName">
+                                <select class="form-select form-select-sm w-auto" name="role" aria-label="Role for @u.FullName">
                                     <option value="@IrbRoles.Unverified" selected="@(normalized == null)">Not verified</option>
                                     @foreach (var (value, label) in IrbRoles.AssignableRoles)
                                     {
