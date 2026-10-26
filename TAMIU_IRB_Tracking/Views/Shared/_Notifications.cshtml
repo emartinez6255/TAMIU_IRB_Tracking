@@ -1,0 +1,47 @@
+@*
+    The signed-in user's latest notifications (newest first). Shown on every dashboard.
+    Model: MongoNotificationService.GetRecentAsync(userId).
+*@
+@using TAMIU_IRB_Tracking.Helpers
+@model List<MongoNotification>
+@{
+    int unread = Model.Count(n => !n.IsRead);
+}
+
+<section class="irb-card">
+    <div class="irb-card-header">
+        <h2>
+            Notifications
+            @if (unread > 0)
+            {
+                <span class="badge rounded-pill text-bg-danger ms-1">@unread</span>
+            }
+        </h2>
+        @if (unread > 0)
+        {
+            <form method="post" asp-controller="Notifications" asp-action="MarkAllRead" class="m-0">
+                <button type="submit" class="btn btn-sm btn-link px-0">Mark all as read</button>
+            </form>
+        }
+    </div>
+
+    @if (Model.Count == 0)
+    {
+        <p class="text-muted mb-0">Nothing yet. You'll be notified here when something changes on a proposal you're part of.</p>
+    }
+    else
+    {
+        <ul class="irb-list notification-list">
+            @foreach (var n in Model)
+            {
+                <li class="@(n.IsRead ? "" : "unread")">
+                    <div class="d-flex justify-content-between flex-wrap gap-2">
+                        <span class="fw-semibold">@n.Title</span>
+                        <span class="meta">@DisplayFormat.DateAndTime(n.CreatedDate)</span>
+                    </div>
+                    <div class="mt-1 small">@n.Message</div>
+                </li>
+            }
+        </ul>
+    }
+</section>

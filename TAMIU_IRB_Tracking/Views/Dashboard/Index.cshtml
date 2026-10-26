@@ -1,4 +1,8 @@
-@model PiDashboardViewModel?
+@*
+    One URL (/Dashboard), one page per role. DashboardController decides the role from the
+    login cookie and passes the matching view model; this file only picks the partial.
+*@
+@model object?
 @{
     ViewData["Title"] = "Dashboard";
     var role = ViewData["Role"] as string;
@@ -7,14 +11,14 @@
 @switch (role)
 {
     case IrbRoles.Admin:
-        <partial name="_AdminDashboard" />
+        <partial name="_AdminDashboard" model="Model as AdminDashboardViewModel ?? new AdminDashboardViewModel()" />
         break;
     case IrbRoles.Reviewer:
-        <partial name="_ReviewerDashboard" />
+        <partial name="_ReviewerDashboard" model="Model as ReviewerDashboardViewModel ?? new ReviewerDashboardViewModel()" />
         break;
     case IrbRoles.PI:
     case IrbRoles.CoPI:
-        <partial name="_PiDashboard" model="Model ?? new PiDashboardViewModel()" />
+        <partial name="_PiDashboard" model="Model as PiDashboardViewModel ?? new PiDashboardViewModel()" />
         break;
     default:
         <partial name="_PendingVerification" />

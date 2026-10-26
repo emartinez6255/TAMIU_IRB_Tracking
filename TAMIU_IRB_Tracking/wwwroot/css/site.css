@@ -478,3 +478,16 @@ body {
 .form-label .req {
   color: var(--irb-maroon);
 }
+/* Multi-line text typed by users (descriptions, feedback) keeps its line breaks */
+
+.prewrap {
+  white-space: pre-wrap;
+}
+
+/* Notifications (Views/Shared/_Notifications.cshtml) */
+
+.notification-list li.unread {
+  background: #fff8e6;
+  border-left: 3px solid var(--irb-gold);
+  padding-left: .75rem;
+}

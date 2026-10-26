@@ -6,6 +6,8 @@ namespace TAMIU_IRB_Tracking.Models
         public List<MongoProtocol> Protocols { get; init; } = new();
         public string CurrentUserId { get; init; } = string.Empty;
 
+        public List<MongoNotification> Notifications { get; init; } = new();
+
         // True when the database couldn't be reached; the page shows a message instead of empty lists.
         public bool LoadFailed { get; init; }
 

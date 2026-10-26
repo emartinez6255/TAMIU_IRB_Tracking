@@ -1,0 +1,22 @@
+@*
+    The same pop-up as _SubmissionModal, for pages whose pop-up contents come from a different
+    controller (ORSP Admin and IRB Reviewer). Pass the details URL as the model:
+
+        @{ var detailsUrl = Url.Action("Details", "Admin")!; }
+        <partial name="_DetailsModal" model="detailsUrl" />
+
+    Open it with a button that has data-bs-toggle="modal" data-bs-target="#submissionModal"
+    and data-protocol-id="<protocol database id>". site.js then loads the contents from
+    <details URL>/<id>.
+*@
+@model string
+<div class="modal fade irb-modal" id="submissionModal" tabindex="-1" aria-labelledby="submissionModalLabel" aria-hidden="true"
+     data-details-url="@Model">
+    <div class="modal-dialog modal-lg modal-dialog-scrollable">
+        <div class="modal-content">
+            <div class="modal-body text-center py-5">
+                <div class="spinner-border" role="status"><span class="visually-hidden">Loading...</span></div>
+            </div>
+        </div>
+    </div>
+</div>

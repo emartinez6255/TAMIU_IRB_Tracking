@@ -24,6 +24,7 @@
     var coPIMessage = ViewData["CoPIMessage"] as string;
 
     var history = Model.StatusHistory.OrderByDescending(h => h.ChangedDate).ToList();
+    var feedback = Model.Feedback.OrderByDescending(f => f.CreatedDate).ToList();
     var documents = Model.Documents
         .OrderBy(d => d.Category switch { "ProtocolNarrative" => 0, "ConsentForm" => 1, "Recruitment" => 2, _ => 3 })
         .ThenBy(d => d.FileName)
@@ -150,8 +151,22 @@
 
     <div class="modal-section">
         <h3>Feedback from ORSP</h3>
-        @* TODO: list feedback once the admin "Provide Feedback" feature saves it. *@
-        <p class="text-muted mb-0">No feedback yet. You'll see comments from the ORSP office here.</p>
+        @if (feedback.Count == 0)
+        {
+            <p class="text-muted mb-0">No feedback yet. You'll see comments from the ORSP office here.</p>
+        }
+        else
+        {
+            <ul class="irb-list mb-0">
+                @foreach (var f in feedback)
+                {
+                    <li>
+                        <div class="meta">@f.AuthorName &middot; @DisplayFormat.DateAndTime(f.CreatedDate)</div>
+                        <div class="mt-1 prewrap">@f.Text</div>
+                    </li>
+                }
+            </ul>
+        }
     </div>
 </div>
 

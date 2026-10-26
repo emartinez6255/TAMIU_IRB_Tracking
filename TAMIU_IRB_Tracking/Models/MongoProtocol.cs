@@ -7,6 +7,10 @@ namespace TAMIU_IRB_Tracking.Models
     // The uploaded files themselves are stored in GridFS (collections protocolFiles.files
     // and protocolFiles.chunks). Each file is listed in Documents so we know which
     // protocol it belongs to.
+    //
+    // Older documents in Atlas may not have the Reviewers / MonitoredByUserIds / Feedback
+    // fields yet. They load as empty lists, so nothing needs to be migrated.
+    [BsonIgnoreExtraElements]
     public class MongoProtocol
     {
         [BsonId]
@@ -45,6 +49,51 @@ namespace TAMIU_IRB_Tracking.Models
 
         public List<ProtocolFileRef> Documents { get; set; } = new();
         public List<ProtocolStatusChange> StatusHistory { get; set; } = new();
+
+        // IRB Reviewers an ORSP Admin has assigned (Assign Reviewer use case). Each one accepts
+        // or declines the assignment; only reviewers who accepted can open the protocol and its files.
+        public List<ProtocolReviewer> Reviewers { get; set; } = new();
+
+        // ORSP Admins who clicked "Monitor Proposal". The admin actions in the pop-up
+        // (assign reviewer, accept/deny, feedback, remove Co-PI) require monitoring first.
+        public List<string> MonitoredByUserIds { get; set; } = new();
+
+        // Feedback written by ORSP Admins. Shown to the PI and Co-PIs only.
+        public List<ProtocolFeedback> Feedback { get; set; } = new();
+
+        // ----- Access helpers (not stored) -----
+
+        [BsonIgnore]
+        public bool IsDecided => CurrentStatus is ProtocolStatuses.Accepted or ProtocolStatuses.Denied;
+
+        public bool IsOwnedBy(string userId) =>
+            !string.IsNullOrEmpty(userId) && (PIUserId == userId || CoPIUserIds.Contains(userId));
+
+        public bool IsMonitoredBy(string userId) =>
+            !string.IsNullOrEmpty(userId) && MonitoredByUserIds.Contains(userId);
+
+        // The latest assignment for this reviewer (a reviewer who declined can be assigned again later).
+        public ProtocolReviewer? ReviewerEntry(string userId) =>
+            Reviewers.Where(r => r.ReviewerUserId == userId)
+                     .OrderByDescending(r => r.AssignedDate)
+                     .FirstOrDefault();
+
+        public bool HasAcceptedReviewer(string userId) =>
+            ReviewerEntry(userId)?.Status == ReviewerAssignmentStatuses.Accepted;
+
+        // Reviewers who are assigned and haven't declined.
+        public IEnumerable<ProtocolReviewer> ActiveReviewers() =>
+            Reviewers.Where(r => r.Status != ReviewerAssignmentStatuses.Declined);
+
+        // Everyone who should be told when something changes: PI, Co-PIs, reviewers who
+        // accepted, and the admins monitoring the proposal.
+        public IEnumerable<string> UserIdsWithAccess() =>
+            new[] { PIUserId }
+                .Concat(CoPIUserIds)
+                .Concat(Reviewers.Where(r => r.Status == ReviewerAssignmentStatuses.Accepted).Select(r => r.ReviewerUserId))
+                .Concat(MonitoredByUserIds)
+                .Where(id => !string.IsNullOrEmpty(id))
+                .Distinct();
     }
 
     // Points to one file stored in GridFS.
@@ -60,6 +109,10 @@ namespace TAMIU_IRB_Tracking.Models
 
         public string ContentType { get; set; } = string.Empty;
         public long Length { get; set; }
+
+        // SHA-256 of the file contents, so a download can be checked against what was uploaded.
+        public string? Sha256 { get; set; }
+
         public string UploadedByUserId { get; set; } = string.Empty;
         public string UploadedByName { get; set; } = string.Empty;
         public DateTime UploadDate { get; set; }
@@ -74,6 +127,41 @@ namespace TAMIU_IRB_Tracking.Models
         public string? Comments { get; set; }
     }
 
+    // One review assignment (Assign Reviewer / Accept-Deny Review Assignment use cases).
+    public class ProtocolReviewer
+    {
+        public string ReviewerUserId { get; set; } = string.Empty;
+        public string ReviewerName { get; set; } = string.Empty;
+        public string ReviewerEmail { get; set; } = string.Empty;
+
+        // Pending, Accepted or Declined (see ReviewerAssignmentStatuses).
+        public string Status { get; set; } = ReviewerAssignmentStatuses.Pending;
+
+        public string AssignedByUserId { get; set; } = string.Empty;
+        public string AssignedByName { get; set; } = string.Empty;
+        public DateTime AssignedDate { get; set; }
+        public DateTime? RespondedDate { get; set; }
+    }
+
+    // One piece of feedback from the ORSP office (Provide Feedback use case).
+    public class ProtocolFeedback
+    {
+        [BsonRepresentation(BsonType.ObjectId)]
+        public string Id { get; set; } = ObjectId.GenerateNewId().ToString();
+
+        public string AuthorUserId { get; set; } = string.Empty;
+        public string AuthorName { get; set; } = string.Empty;
+        public string Text { get; set; } = string.Empty;
+        public DateTime CreatedDate { get; set; }
+    }
+
+    public static class ReviewerAssignmentStatuses
+    {
+        public const string Pending = "Pending";
+        public const string Accepted = "Accepted";
+        public const string Declined = "Declined";
+    }
+
     public static class ProtocolStatuses
     {
         public const string Submitted = "Submitted";
@@ -82,6 +170,17 @@ namespace TAMIU_IRB_Tracking.Models
         public const string ReviewCompleted = "Review completed";
         public const string Accepted = "Accepted";
         public const string Denied = "Denied";
+
+        public static readonly string[] All =
+        {
+            Submitted, ReviewerAssigned, UnderReview, ReviewCompleted, Accepted, Denied
+        };
+
+        // Statuses an IRB Reviewer may set (Review Proposal use case). Accepted/Denied is the admin's decision.
+        public static readonly string[] ReviewerCanSet = { UnderReview, ReviewCompleted };
+
+        // Statuses an ORSP Admin may set (Accept/Deny use case).
+        public static readonly string[] AdminCanSet = { Accepted, Denied };
 
         // CSS class used by the status badges in site.css.
         public static string CssClass(string status) => status switch

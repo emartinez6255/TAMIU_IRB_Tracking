@@ -1,0 +1,278 @@
+@*
+    Inside of the ORSP Admin pop-up (#submissionModal on the Search page and the admin dashboard).
+    Returned by AdminController.Details and again after every admin action; inserted by site.js.
+
+    Forms marked data-modal-action are posted by site.js without leaving the page. The server
+    answers with this partial again (success) or a short message (422) shown in [data-action-result].
+    Admin actions only appear once the admin is monitoring the proposal; the controller checks
+    the same rule, so the buttons are a convenience, not the security.
+*@
+@using TAMIU_IRB_Tracking.Helpers
+@model MongoProtocol
+@{
+    bool isMonitored = ViewData["IsMonitored"] as bool? ?? false;
+    var coPIs = ViewData["CoPIs"] as List<MongoUser> ?? new List<MongoUser>();
+    var message = ViewData["Message"] as string;
+
+    var history = Model.StatusHistory.OrderByDescending(h => h.ChangedDate).ToList();
+    var feedback = Model.Feedback.OrderByDescending(f => f.CreatedDate).ToList();
+    var reviewers = Model.Reviewers.OrderByDescending(r => r.AssignedDate).ToList();
+    var documents = Model.Documents
+        .OrderBy(d => d.Category switch { "ProtocolNarrative" => 0, "ConsentForm" => 1, "Recruitment" => 2, _ => 3 })
+        .ThenBy(d => d.FileName)
+        .ToList();
+
+    bool canAssign = isMonitored && !Model.IsDecided;
+    bool canDecide = isMonitored && Model.CurrentStatus == ProtocolStatuses.ReviewCompleted;
+}
+
+<div class="modal-header">
+    <h2 class="modal-title fs-5" id="submissionModalLabel">
+        <small>Protocol @Model.ProtocolNumber @(isMonitored ? "· Monitored" : "")</small>
+        @Model.Title
+    </h2>
+    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+</div>
+
+<div class="modal-body">
+    @if (!string.IsNullOrEmpty(message))
+    {
+        <div class="alert alert-success" role="status">@message</div>
+    }
+    @if (!isMonitored)
+    {
+        <div class="alert alert-info" role="status">
+            Click <strong>Monitor Proposal</strong> below to add this proposal to your dashboard.
+            Assigning a reviewer, feedback and the decision become available once you monitor it.
+        </div>
+    }
+
+    <dl class="detail-grid">
+        <div><dt>Status</dt><dd><span class="status @ProtocolStatuses.CssClass(Model.CurrentStatus)">@Model.CurrentStatus</span></dd></div>
+        <div><dt>Submitted</dt><dd>@DisplayFormat.Date(Model.SubmissionDate)</dd></div>
+        <div><dt>Last updated</dt><dd>@DisplayFormat.Date(Model.LastUpdated)</dd></div>
+        <div><dt>Principal Investigator</dt><dd>@Model.PIName <span class="meta d-block">@Model.PIEmail</span></dd></div>
+        <div><dt>Department</dt><dd>@Model.Department</dd></div>
+        <div><dt>Review type requested</dt><dd>@DisplayFormat.ReviewType(Model.ReviewType)</dd></div>
+        @if (Model.StartDate.HasValue || Model.EndDate.HasValue)
+        {
+            <div>
+                <dt>Study dates</dt>
+                <dd>@(Model.StartDate?.ToString("MMM d, yyyy") ?? "?") &ndash; @(Model.EndDate?.ToString("MMM d, yyyy") ?? "?")</dd>
+            </div>
+        }
+        @if (Model.ParticipantCount.HasValue)
+        {
+            <div><dt>Participants</dt><dd>@Model.ParticipantCount</dd></div>
+        }
+        @if (!string.IsNullOrWhiteSpace(Model.Population))
+        {
+            <div><dt>Population</dt><dd>@Model.Population</dd></div>
+        }
+        @if (Model.VulnerableGroups.Count > 0)
+        {
+            <div><dt>Vulnerable groups</dt><dd>@string.Join(", ", Model.VulnerableGroups)</dd></div>
+        }
+    </dl>
+
+    <p class="mb-0 prewrap">@Model.Description</p>
+
+    <div class="modal-section">
+        <h3>Co-PIs</h3>
+        @if (coPIs.Count == 0)
+        {
+            <p class="text-muted mb-0">No Co-PIs have been added.</p>
+        }
+        else
+        {
+            <ul class="irb-list mb-0">
+                @foreach (var c in coPIs)
+                {
+                    <li class="assignment">
+                        <span>@c.FirstName @c.LastName <span class="meta">&middot; @c.Email</span></span>
+                        @if (isMonitored)
+                        {
+                            <form method="post" asp-controller="Admin" asp-action="RemoveCoPI" data-modal-action
+                                  data-confirm="Remove @c.FirstName @c.LastName as a Co-PI on this proposal?">
+                                <input type="hidden" name="protocolId" value="@Model.Id" />
+                                <input type="hidden" name="coPiUserId" value="@c.Id" />
+                                <button type="submit" class="btn btn-sm btn-outline-danger">Remove</button>
+                                <div data-action-result aria-live="polite"></div>
+                            </form>
+                        }
+                    </li>
+                }
+            </ul>
+        }
+    </div>
+
+    <div class="modal-section">
+        <h3>Reviewers</h3>
+        @if (reviewers.Count == 0)
+        {
+            <p class="text-muted">No reviewer has been assigned yet.</p>
+        }
+        else
+        {
+            <ul class="irb-list mb-3">
+                @foreach (var r in reviewers)
+                {
+                    string badge = r.Status == ReviewerAssignmentStatuses.Accepted ? "text-bg-success"
+                                 : r.Status == ReviewerAssignmentStatuses.Declined ? "text-bg-danger"
+                                 : "text-bg-warning";
+                    <li>
+                        <div class="d-flex justify-content-between flex-wrap gap-2">
+                            <span>@r.ReviewerName <span class="meta">&middot; @r.ReviewerEmail</span></span>
+                            <span class="badge @badge">@r.Status</span>
+                        </div>
+                        <div class="meta">
+                            Assigned by @r.AssignedByName &middot; @DisplayFormat.DateAndTime(r.AssignedDate)
+                            @if (r.RespondedDate.HasValue)
+                            {
+                                <text>&middot; Responded @DisplayFormat.DateAndTime(r.RespondedDate.Value)</text>
+                            }
+                        </div>
+                    </li>
+                }
+            </ul>
+        }
+
+        @if (canAssign)
+        {
+            <form method="post" asp-controller="Admin" asp-action="AssignReviewer" data-modal-action>
+                <input type="hidden" name="protocolId" value="@Model.Id" />
+                <label for="reviewerEmail" class="form-label">Assign an IRB Reviewer by their full TAMIU email</label>
+                <div class="input-group">
+                    <input type="email" class="form-control" id="reviewerEmail" name="email" required
+                           autocomplete="off" placeholder="reviewer@tamiu.edu" />
+                    <button type="submit" class="btn btn-irb">Assign Reviewer</button>
+                </div>
+                <div class="form-text">The reviewer can accept or decline the assignment. You'll be notified either way.</div>
+                <div class="mt-2" data-action-result aria-live="polite"></div>
+            </form>
+        }
+        else if (isMonitored && Model.IsDecided)
+        {
+            <p class="text-muted mb-0">This proposal has a final decision, so no more reviewers can be assigned.</p>
+        }
+    </div>
+
+    <div class="modal-section">
+        <h3>Documents</h3>
+        @if (documents.Count == 0)
+        {
+            <p class="text-muted mb-0">No documents were uploaded.</p>
+        }
+        @foreach (var d in documents)
+        {
+            <div class="doc-row">
+                <span>
+                    <span class="fw-semibold">@d.FileName</span>
+                    <span class="meta d-block">@DisplayFormat.DocumentCategory(d.Category) &middot; @DisplayFormat.FileSize(d.Length)</span>
+                </span>
+                <a class="btn btn-sm btn-outline-secondary" asp-controller="Documents" asp-action="Download" asp-route-id="@d.FileId">Download</a>
+            </div>
+        }
+    </div>
+
+    @if (isMonitored)
+    {
+        <div class="modal-section">
+            <h3>Decision</h3>
+            @if (canDecide)
+            {
+                <form method="post" asp-controller="Admin" asp-action="Decide" data-modal-action
+                      data-confirm="Record this decision? Everyone with access to the proposal will be notified.">
+                    <input type="hidden" name="protocolId" value="@Model.Id" />
+                    <div class="row g-2 align-items-end">
+                        <div class="col-sm-8">
+                            <label for="decisionStatus" class="form-label">Status</label>
+                            <select class="form-select" id="decisionStatus" name="status" required>
+                                <option value="" selected disabled>Choose a decision</option>
+                                <option value="@ProtocolStatuses.Accepted">Accepted</option>
+                                <option value="@ProtocolStatuses.Denied">Denied</option>
+                            </select>
+                        </div>
+                        <div class="col-sm-4 d-grid">
+                            <button type="submit" class="btn btn-irb">Update</button>
+                        </div>
+                    </div>
+                    <div class="form-text">Everyone with access to this proposal is notified.</div>
+                    <div class="mt-2" data-action-result aria-live="polite"></div>
+                </form>
+            }
+            else if (Model.IsDecided)
+            {
+                <p class="mb-0">Final decision: <span class="status @ProtocolStatuses.CssClass(Model.CurrentStatus)">@Model.CurrentStatus</span></p>
+            }
+            else
+            {
+                <p class="text-muted mb-0">
+                    A decision can be recorded once the assigned reviewer marks the review completed.
+                    Current status: @Model.CurrentStatus.
+                </p>
+            }
+        </div>
+    }
+
+    <div class="modal-section">
+        <h3>Feedback to the PI and Co-PIs</h3>
+        @if (feedback.Count == 0)
+        {
+            <p class="text-muted">No feedback has been sent yet.</p>
+        }
+        else
+        {
+            <ul class="irb-list mb-3">
+                @foreach (var f in feedback)
+                {
+                    <li>
+                        <div class="meta">@f.AuthorName &middot; @DisplayFormat.DateAndTime(f.CreatedDate)</div>
+                        <div class="mt-1 prewrap">@f.Text</div>
+                    </li>
+                }
+            </ul>
+        }
+
+        @if (isMonitored)
+        {
+            <form method="post" asp-controller="Admin" asp-action="AddFeedback" data-modal-action>
+                <input type="hidden" name="protocolId" value="@Model.Id" />
+                <label for="feedbackText" class="form-label">Add feedback</label>
+                <textarea class="form-control" id="feedbackText" name="text" rows="4" maxlength="5000" required></textarea>
+                <div class="form-text">Only the PI and Co-PIs on this proposal can read it.</div>
+                <button type="submit" class="btn btn-irb mt-2">Submit Feedback</button>
+                <div class="mt-2" data-action-result aria-live="polite"></div>
+            </form>
+        }
+    </div>
+
+    <div class="modal-section">
+        <h3>Status history</h3>
+        <ul class="irb-list mb-0">
+            @foreach (var h in history)
+            {
+                <li>
+                    <div class="d-flex justify-content-between flex-wrap gap-2">
+                        <span class="status @ProtocolStatuses.CssClass(h.Status)">@h.Status</span>
+                        <span class="meta">@DisplayFormat.DateAndTime(h.ChangedDate) &middot; @h.ChangedByName</span>
+                    </div>
+                    @if (!string.IsNullOrWhiteSpace(h.Comments))
+                    {
+                        <div class="mt-1">@h.Comments</div>
+                    }
+                </li>
+            }
+        </ul>
+    </div>
+</div>
+
+<div class="modal-footer">
+    <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Close</button>
+    <form method="post" asp-controller="Admin" asp-action="Monitor" data-modal-action class="m-0">
+        <input type="hidden" name="protocolId" value="@Model.Id" />
+        <input type="hidden" name="monitor" value="@(isMonitored ? "false" : "true")" />
+        <button type="submit" class="btn @(isMonitored ? "btn-outline-danger" : "btn-irb")">@(isMonitored ? "Stop monitoring" : "Monitor Proposal")</button>
+        <div data-action-result aria-live="polite"></div>
+    </form>
+</div>

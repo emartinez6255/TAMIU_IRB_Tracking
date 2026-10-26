@@ -1,4 +1,3 @@
-using System.Security.Claims;
 using Microsoft.AspNetCore.Mvc;
 using TAMIU_IRB_Tracking.Authorization;
 using TAMIU_IRB_Tracking.Data;
@@ -11,11 +10,19 @@ namespace TAMIU_IRB_Tracking.Controllers
     public class DashboardController : Controller
     {
         private readonly MongoProtocolService _protocols;
+        private readonly MongoUserService _users;
+        private readonly MongoNotificationService _notifications;
         private readonly ILogger<DashboardController> _logger;
 
-        public DashboardController(MongoProtocolService protocols, ILogger<DashboardController> logger)
+        public DashboardController(
+            MongoProtocolService protocols,
+            MongoUserService users,
+            MongoNotificationService notifications,
+            ILogger<DashboardController> logger)
         {
             _protocols = protocols;
+            _users = users;
+            _notifications = notifications;
             _logger = logger;
         }
 
@@ -25,23 +32,53 @@ namespace TAMIU_IRB_Tracking.Controllers
             string? role = IrbRoles.GetRole(User);
             ViewData["Role"] = role;
 
-            // PIs (and Co-PIs, who share the same dashboard page) see their own proposals.
-            if (role is IrbRoles.PI or IrbRoles.CoPI)
+            string userId = IrbClaims.UserId(User);
+
+            try
             {
-                string userId = User.FindFirstValue(ClaimTypes.NameIdentifier) ?? string.Empty;
-                try
+                switch (role)
                 {
-                    var protocols = await _protocols.GetForUserAsync(userId);
-                    return View(new PiDashboardViewModel { Protocols = protocols, CurrentUserId = userId });
-                }
-                catch (Exception ex)
-                {
-                    _logger.LogError(ex, "Loading dashboard proposals for {UserId} failed", userId);
-                    return View(new PiDashboardViewModel { CurrentUserId = userId, LoadFailed = true });
+                    case IrbRoles.Admin:
+                        return View(new AdminDashboardViewModel
+                        {
+                            Monitored = await _protocols.GetMonitoredAsync(userId),
+                            PendingUsers = await _users.GetPendingVerificationAsync(),
+                            Notifications = await _notifications.GetRecentAsync(userId),
+                        });
+
+                    case IrbRoles.Reviewer:
+                        return View(new ReviewerDashboardViewModel
+                        {
+                            CurrentUserId = userId,
+                            Assigned = await _protocols.GetForReviewerAsync(userId),
+                            Notifications = await _notifications.GetRecentAsync(userId),
+                        });
+
+                    // PIs (and Co-PIs, who share the same dashboard page) see their own proposals.
+                    case IrbRoles.PI:
+                    case IrbRoles.CoPI:
+                        return View(new PiDashboardViewModel
+                        {
+                            CurrentUserId = userId,
+                            Protocols = await _protocols.GetForUserAsync(userId),
+                            Notifications = await _notifications.GetRecentAsync(userId),
+                        });
+
+                    default:
+                        return View();
                 }
             }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Loading the {Role} dashboard for {UserId} failed", role, userId);
 
-            return View();
+                return role switch
+                {
+                    IrbRoles.Admin => View(new AdminDashboardViewModel { LoadFailed = true }),
+                    IrbRoles.Reviewer => View(new ReviewerDashboardViewModel { CurrentUserId = userId, LoadFailed = true }),
+                    _ => View(new PiDashboardViewModel { CurrentUserId = userId, LoadFailed = true }),
+                };
+            }
         }
     }
 }

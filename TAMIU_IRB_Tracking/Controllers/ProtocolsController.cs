@@ -1,10 +1,11 @@
-using System.Security.Claims;
 using System.Text.Encodings.Web;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 using TAMIU_IRB_Tracking.Authorization;
 using TAMIU_IRB_Tracking.Data;
 using TAMIU_IRB_Tracking.Models;
+using TAMIU_IRB_Tracking.Security;
 
 namespace TAMIU_IRB_Tracking.Controllers
 {
@@ -15,22 +16,33 @@ namespace TAMIU_IRB_Tracking.Controllers
     {
         private readonly MongoProtocolService _protocols;
         private readonly MongoUserService _users;
+        private readonly MongoNotificationService _notifications;
+        private readonly MongoAuditService _audit;
+        private readonly ClamAvScanner _scanner;
         private readonly ILogger<ProtocolsController> _logger;
 
-        public ProtocolsController(MongoProtocolService protocols, MongoUserService users, ILogger<ProtocolsController> logger)
+        public ProtocolsController(
+            MongoProtocolService protocols,
+            MongoUserService users,
+            MongoNotificationService notifications,
+            MongoAuditService audit,
+            ClamAvScanner scanner,
+            ILogger<ProtocolsController> logger)
         {
             _protocols = protocols;
             _users = users;
+            _notifications = notifications;
+            _audit = audit;
+            _scanner = scanner;
             _logger = logger;
         }
 
-        private string CurrentUserId => User.FindFirstValue(ClaimTypes.NameIdentifier) ?? string.Empty;
+        private string CurrentUserId => IrbClaims.UserId(User);
 
         // List of protocols the signed-in user has access to.
         public async Task<IActionResult> Index()
         {
-            string userId = User.FindFirstValue(ClaimTypes.NameIdentifier) ?? string.Empty;
-            var protocols = await _protocols.GetForUserAsync(userId);
+            var protocols = await _protocols.GetForUserAsync(CurrentUserId);
             return View(protocols);
         }
 
@@ -40,9 +52,8 @@ namespace TAMIU_IRB_Tracking.Controllers
         public async Task<IActionResult> Details(string id)
         {
             var protocol = await _protocols.GetByIdAsync(id);
-            string userId = CurrentUserId;
 
-            if (protocol == null || (protocol.PIUserId != userId && !protocol.CoPIUserIds.Contains(userId)))
+            if (protocol == null || !protocol.IsOwnedBy(CurrentUserId))
                 return NotFound();
 
             return await DetailsPartialAsync(protocol, message: null);
@@ -58,7 +69,7 @@ namespace TAMIU_IRB_Tracking.Controllers
 
         // ---------- Add a Co-PI (PI only) ----------
         // Step 1: the PI enters the Co-PI's exact email; we show the matching account to confirm.
-        // Step 2: the PI confirms; the Co-PI gets access to the protocol.
+        // Step 2: the PI confirms; the Co-PI gets access to the protocol and a notification.
         // Both steps check everything again on the server.
 
         [HttpPost]
@@ -97,7 +108,12 @@ namespace TAMIU_IRB_Tracking.Controllers
                 return NotFound();
 
             _logger.LogInformation("Co-PI {CoPI} added to protocol {Number} by {PI}",
-                candidate.Email, protocol.ProtocolNumber, User.FindFirstValue(ClaimTypes.Email));
+                candidate.Email, protocol.ProtocolNumber, IrbClaims.UserEmail(User));
+
+            // Add a Co-PI, step 7: the Co-PI is notified and now has access.
+            await _notifications.NotifyAsync(candidate.Id!, "You were added to a proposal",
+                $"{IrbClaims.UserName(User)} added you as a Co-PI on protocol {protocol.ProtocolNumber}: {protocol.Title}.", protocol);
+            await _audit.LogAsync(User, AuditActions.CoPIAdded, details: candidate.Email, protocol: protocol, targetUserId: candidate.Id);
 
             var updated = await _protocols.GetByIdAsync(protocol.Id!);
             return await DetailsPartialAsync(updated!, $"{candidate.FirstName} {candidate.LastName} was added as a Co-PI.");
@@ -137,11 +153,18 @@ namespace TAMIU_IRB_Tracking.Controllers
         }
 
         // Saves the proposal to MongoDB and the uploaded files to GridFS.
-        // Files are never written to wwwroot, so they can only be downloaded through
-        // DocumentsController, which checks who is asking.
+        //
+        // Upload safety, in order:
+        //   1. only PIs, with a valid anti-forgery token, at most 20 submissions per hour (rate limit)
+        //   2. request and per-file size limits, enforced while the upload streams in
+        //   3. ValidateFile: extension, real file signature, and a look inside PDFs/DOCX for scripts, macros, zip bombs
+        //   4. virus scan with ClamAV (Security/ClamAvScanner.cs)
+        //   5. stored in GridFS under a random id with a SHA-256 hash, never on disk or in wwwroot,
+        //      so they can only be downloaded through DocumentsController, which checks who is asking.
         [HttpPost]
         [Authorize(Policy = IrbRoles.PIPolicy)]
         [ValidateAntiForgeryToken]
+        [EnableRateLimiting("uploads")]
         [RequestSizeLimit(MongoProtocolService.MaxRequestBytes)]
         [RequestFormLimits(MultipartBodyLengthLimit = MongoProtocolService.MaxRequestBytes)]
         public async Task<IActionResult> Create(ProtocolSubmission form)
@@ -161,14 +184,17 @@ namespace TAMIU_IRB_Tracking.Controllers
                 if (error != null) ModelState.AddModelError(string.Empty, error);
             }
 
+            if (ModelState.IsValid)
+                await ScanFilesAsync(form);
+
             if (!ModelState.IsValid)
             {
                 return View(form);
             }
 
-            string userId = User.FindFirstValue(ClaimTypes.NameIdentifier) ?? string.Empty;
-            string userName = User.FindFirstValue(ClaimTypes.Name) ?? string.Empty;
-            string userEmail = User.FindFirstValue(ClaimTypes.Email) ?? string.Empty;
+            string userId = CurrentUserId;
+            string userName = IrbClaims.UserName(User);
+            string userEmail = IrbClaims.UserEmail(User);
 
             try
             {
@@ -176,6 +202,7 @@ namespace TAMIU_IRB_Tracking.Controllers
 
                 _logger.LogInformation("Protocol {Number} saved with {Count} file(s) by {User}",
                     saved.ProtocolNumber, saved.Documents.Count, userEmail);
+                await _audit.LogAsync(User, AuditActions.ProtocolSubmitted, details: $"{saved.Documents.Count} file(s)", protocol: saved);
 
                 TempData["SubmittedNumber"] = saved.ProtocolNumber;
                 TempData["SubmittedFileCount"] = saved.Documents.Count.ToString();
@@ -187,6 +214,40 @@ namespace TAMIU_IRB_Tracking.Controllers
                 ModelState.AddModelError(string.Empty,
                     "Your proposal could not be saved. Check your connection to the database and try again.");
                 return View(form);
+            }
+        }
+
+        // Sends every file to ClamAV. An infected file fails the form. If the scanner can't be
+        // reached, ClamAV:Required decides whether the upload is refused or accepted with a warning.
+        private async Task ScanFilesAsync(ProtocolSubmission form)
+        {
+            foreach (var (_, file) in form.AllFiles())
+            {
+                string name = MongoProtocolService.SafeFileName(file.FileName);
+
+                ScanResult result;
+                using (var stream = file.OpenReadStream())
+                {
+                    result = await _scanner.ScanAsync(stream, HttpContext.RequestAborted);
+                }
+
+                switch (result.Verdict)
+                {
+                    case ScanVerdict.Infected:
+                        ModelState.AddModelError(string.Empty, $"\"{name}\" was rejected by the virus scanner and was not saved.");
+                        _logger.LogWarning("Upload {File} by {User} rejected by ClamAV: {Detail}", name, IrbClaims.UserEmail(User), result.Detail);
+                        await _audit.LogAsync(User, AuditActions.UploadRejected, details: $"{name}: {result.Detail}");
+                        break;
+
+                    case ScanVerdict.Unavailable when _scanner.Required:
+                        ModelState.AddModelError(string.Empty,
+                            "Uploaded files can't be checked for viruses right now, so your proposal was not saved. Please try again in a few minutes.");
+                        return;
+
+                    case ScanVerdict.Unavailable:
+                        _logger.LogWarning("Upload {File} by {User} accepted without a virus scan: {Detail}", name, IrbClaims.UserEmail(User), result.Detail);
+                        break;
+                }
             }
         }
     }

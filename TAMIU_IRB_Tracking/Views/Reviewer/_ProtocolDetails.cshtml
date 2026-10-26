@@ -1,0 +1,139 @@
+@*
+    Inside of the IRB Reviewer pop-up (#submissionModal on the reviewer dashboard).
+    Returned by ReviewerController.Details and after a status update; inserted by site.js.
+    Reviewers only get here for assignments they accepted (the controller checks).
+*@
+@using TAMIU_IRB_Tracking.Helpers
+@model MongoProtocol
+@{
+    var assignment = ViewData["Assignment"] as ProtocolReviewer;
+    var message = ViewData["Message"] as string;
+
+    var history = Model.StatusHistory.OrderByDescending(h => h.ChangedDate).ToList();
+    var documents = Model.Documents
+        .OrderBy(d => d.Category switch { "ProtocolNarrative" => 0, "ConsentForm" => 1, "Recruitment" => 2, _ => 3 })
+        .ThenBy(d => d.FileName)
+        .ToList();
+}
+
+<div class="modal-header">
+    <h2 class="modal-title fs-5" id="submissionModalLabel">
+        <small>Protocol @Model.ProtocolNumber</small>
+        @Model.Title
+    </h2>
+    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+</div>
+
+<div class="modal-body">
+    @if (!string.IsNullOrEmpty(message))
+    {
+        <div class="alert alert-success" role="status">@message</div>
+    }
+
+    <dl class="detail-grid">
+        <div><dt>Status</dt><dd><span class="status @ProtocolStatuses.CssClass(Model.CurrentStatus)">@Model.CurrentStatus</span></dd></div>
+        <div><dt>Submitted</dt><dd>@DisplayFormat.Date(Model.SubmissionDate)</dd></div>
+        <div><dt>Principal Investigator</dt><dd>@Model.PIName</dd></div>
+        <div><dt>Department</dt><dd>@Model.Department</dd></div>
+        <div><dt>Review type requested</dt><dd>@DisplayFormat.ReviewType(Model.ReviewType)</dd></div>
+        @if (assignment != null)
+        {
+            <div><dt>Assigned to you</dt><dd>@DisplayFormat.Date(assignment.AssignedDate) by @assignment.AssignedByName</dd></div>
+        }
+        @if (Model.StartDate.HasValue || Model.EndDate.HasValue)
+        {
+            <div>
+                <dt>Study dates</dt>
+                <dd>@(Model.StartDate?.ToString("MMM d, yyyy") ?? "?") &ndash; @(Model.EndDate?.ToString("MMM d, yyyy") ?? "?")</dd>
+            </div>
+        }
+        @if (Model.ParticipantCount.HasValue)
+        {
+            <div><dt>Participants</dt><dd>@Model.ParticipantCount</dd></div>
+        }
+        @if (!string.IsNullOrWhiteSpace(Model.Population))
+        {
+            <div><dt>Population</dt><dd>@Model.Population</dd></div>
+        }
+        @if (Model.VulnerableGroups.Count > 0)
+        {
+            <div><dt>Vulnerable groups</dt><dd>@string.Join(", ", Model.VulnerableGroups)</dd></div>
+        }
+    </dl>
+
+    <p class="mb-0 prewrap">@Model.Description</p>
+
+    <div class="modal-section">
+        <h3>Documents</h3>
+        @if (documents.Count == 0)
+        {
+            <p class="text-muted mb-0">No documents were uploaded.</p>
+        }
+        @foreach (var d in documents)
+        {
+            <div class="doc-row">
+                <span>
+                    <span class="fw-semibold">@d.FileName</span>
+                    <span class="meta d-block">@DisplayFormat.DocumentCategory(d.Category) &middot; @DisplayFormat.FileSize(d.Length)</span>
+                </span>
+                <a class="btn btn-sm btn-outline-secondary" asp-controller="Documents" asp-action="Download" asp-route-id="@d.FileId">Download</a>
+            </div>
+        }
+    </div>
+
+    <div class="modal-section">
+        <h3>Update review status</h3>
+        @if (Model.IsDecided)
+        {
+            <p class="text-muted mb-0">The ORSP office has made a final decision on this proposal, so its status can't be changed.</p>
+        }
+        else
+        {
+            <form method="post" asp-controller="Reviewer" asp-action="UpdateStatus" data-modal-action>
+                <input type="hidden" name="protocolId" value="@Model.Id" />
+                <div class="row g-2 align-items-end">
+                    <div class="col-sm-8">
+                        <label for="reviewStatus" class="form-label">Status</label>
+                        @* Reviewers can only choose these two; Accepted/Denied is the admin's decision. *@
+                        <select class="form-select" id="reviewStatus" name="status" required>
+                            @foreach (var s in ProtocolStatuses.ReviewerCanSet)
+                            {
+                                <option value="@s" selected="@(Model.CurrentStatus == s)">@s</option>
+                            }
+                        </select>
+                    </div>
+                    <div class="col-sm-4 d-grid">
+                        <button type="submit" class="btn btn-irb">Update status</button>
+                    </div>
+                </div>
+                <label for="reviewComments" class="form-label mt-3">Comments for the status history (optional)</label>
+                <textarea class="form-control" id="reviewComments" name="comments" rows="3" maxlength="2000"></textarea>
+                <div class="form-text">Everyone with access to this proposal is notified. Only ORSP admins can accept or deny a proposal.</div>
+                <div class="mt-2" data-action-result aria-live="polite"></div>
+            </form>
+        }
+    </div>
+
+    <div class="modal-section">
+        <h3>Status history</h3>
+        <ul class="irb-list mb-0">
+            @foreach (var h in history)
+            {
+                <li>
+                    <div class="d-flex justify-content-between flex-wrap gap-2">
+                        <span class="status @ProtocolStatuses.CssClass(h.Status)">@h.Status</span>
+                        <span class="meta">@DisplayFormat.DateAndTime(h.ChangedDate) &middot; @h.ChangedByName</span>
+                    </div>
+                    @if (!string.IsNullOrWhiteSpace(h.Comments))
+                    {
+                        <div class="mt-1">@h.Comments</div>
+                    }
+                </li>
+            }
+        </ul>
+    </div>
+</div>
+
+<div class="modal-footer">
+    <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Back to dashboard</button>
+</div>

@@ -1,10 +1,16 @@
 @*
     ORSP Admins Search ("Search For a Proposal").
-    Search bar + dropdown filters, selectable results, a pop-up showing PIs, reviewers and status,
-    and a "Monitor Proposal" button that adds it to the admin's dashboard.
+    Search bar + filters (sent as a GET query string to SearchController.Index, which queries
+    MongoDB), selectable results, and the admin pop-up showing PIs, reviewers, status and the
+    "Monitor Proposal" button (Views/Admin/_ProtocolDetails.cshtml).
 *@
+@using TAMIU_IRB_Tracking.Helpers
+@using TAMIU_IRB_Tracking.Data
+@model SearchViewModel
 @{
     ViewData["Title"] = "Search Proposals";
+    string detailsUrl = Url.Action("Details", "Admin")!;
+    var s = Model.Search;
 }
 
 <div class="page-header">
@@ -14,12 +20,12 @@
     </div>
 </div>
 
-@* TODO: the controller should read these values (GET query string) and filter MongoDB. *@
 <form class="irb-card" asp-controller="Search" asp-action="Index" method="get" role="search">
     <label for="q" class="form-label fw-semibold">Search</label>
     <div class="input-group mb-3">
-        <input type="search" class="form-control form-control-lg" id="q" name="q" placeholder="Title, protocol number, PI or reviewer name">
-        <button type="button" class="btn btn-irb px-4">Search</button>
+        <input type="search" class="form-control form-control-lg" id="q" name="q" maxlength="100" value="@s.Q"
+               placeholder="Title, protocol number, department, PI or reviewer name">
+        <button type="submit" class="btn btn-irb px-4">Search</button>
     </div>
 
     <div class="row g-3 align-items-end">
@@ -27,128 +33,123 @@
             <label for="status" class="form-label">Status</label>
             <select class="form-select" id="status" name="status">
                 <option value="">Any status</option>
-                <option value="Submitted">Submitted</option>
-                <option value="ReviewerAssigned">Reviewer assigned</option>
-                <option value="UnderReview">Under review</option>
-                <option value="ReviewCompleted">Review completed</option>
-                <option value="Accepted">Accepted</option>
-                <option value="Denied">Denied</option>
+                @foreach (var status in ProtocolStatuses.All)
+                {
+                    <option value="@status" selected="@(s.Status == status)">@status</option>
+                }
             </select>
         </div>
         <div class="col-sm-6 col-lg-3">
             <label for="reviewType" class="form-label">Review type</label>
             <select class="form-select" id="reviewType" name="reviewType">
                 <option value="">Any type</option>
-                <option value="Exempt">Exempt</option>
-                <option value="Expedited">Expedited</option>
-                <option value="FullBoard">Full board</option>
+                <option value="Exempt" selected="@(s.ReviewType == "Exempt")">Exempt</option>
+                <option value="Expedited" selected="@(s.ReviewType == "Expedited")">Expedited</option>
+                <option value="FullBoard" selected="@(s.ReviewType == "FullBoard")">Full board</option>
             </select>
         </div>
         <div class="col-sm-6 col-lg-2">
             <label for="from" class="form-label">Submitted from</label>
-            <input type="date" class="form-control" id="from" name="from">
+            <input type="date" class="form-control" id="from" name="from" value="@(s.From?.ToString("yyyy-MM-dd"))">
         </div>
         <div class="col-sm-6 col-lg-2">
             <label for="to" class="form-label">Submitted to</label>
-            <input type="date" class="form-control" id="to" name="to">
+            <input type="date" class="form-control" id="to" name="to" value="@(s.To?.ToString("yyyy-MM-dd"))">
         </div>
         <div class="col-lg-2">
             <div class="form-check mb-2">
-                <input class="form-check-input" type="checkbox" id="monitoredOnly" name="monitoredOnly" value="true">
+                <input class="form-check-input" type="checkbox" id="monitoredOnly" name="monitoredOnly" value="true" checked="@s.MonitoredOnly">
                 <label class="form-check-label" for="monitoredOnly">Monitored only</label>
             </div>
         </div>
     </div>
 
-    <div class="mt-3">
-        <button type="button" class="btn btn-sm btn-link px-0">Clear filters</button>
-    </div>
+    @if (!s.IsEmpty)
+    {
+        <div class="mt-3">
+            <a class="btn btn-sm btn-link px-0" asp-controller="Search" asp-action="Index">Clear filters</a>
+        </div>
+    }
 </form>
 
 <section class="irb-card">
     <div class="irb-card-header">
         <h2>Results</h2>
-        <span class="hint">4 proposals found</span>
+        <span class="hint">
+            @if (Model.Results.Count >= MongoProtocolService.MaxSearchResults)
+            {
+                <text>Showing the newest @Model.Results.Count. Add a filter to narrow it down.</text>
+            }
+            else
+            {
+                <text>@Model.Results.Count @(Model.Results.Count == 1 ? "proposal" : "proposals") found</text>
+            }
+        </span>
     </div>
 
-    <div class="table-responsive">
-        <table class="table irb-table">
-            <thead>
-                <tr>
-                    <th>Protocol #</th>
-                    <th>Title</th>
-                    <th>PI</th>
-                    <th>Reviewer</th>
-                    <th>Status</th>
-                    <th></th>
-                </tr>
-            </thead>
-            <tbody>
-                @* TODO: sample rows. Replace with search results. Monitored proposals must still appear. *@
-                <tr>
-                    <td class="protocol-num">2026-017</td>
-                    <td class="protocol-title">Attitudes toward telehealth among rural seniors</td>
-                    <td>Dr. Rosa Treviño</td>
-                    <td class="text-muted">Not assigned</td>
-                    <td><span class="status status-submitted">Submitted</span></td>
-                    <td class="text-end"><button type="button" class="btn btn-sm btn-outline-primary" data-bs-toggle="modal" data-bs-target="#resultModal" data-protocol-id="2026-017">Open</button></td>
-                </tr>
-                <tr>
-                    <td class="protocol-num">2026-016</td>
-                    <td class="protocol-title">Water quality perceptions along the Rio Grande <span class="badge text-bg-light border ms-1">Monitored</span></td>
-                    <td>Dr. Luis Herrera</td>
-                    <td class="text-muted">Not assigned</td>
-                    <td><span class="status status-submitted">Submitted</span></td>
-                    <td class="text-end"><button type="button" class="btn btn-sm btn-outline-primary" data-bs-toggle="modal" data-bs-target="#resultModal" data-protocol-id="2026-016">Open</button></td>
-                </tr>
-                <tr>
-                    <td class="protocol-num">2026-012</td>
-                    <td class="protocol-title">Financial literacy workshops for small business owners</td>
-                    <td>Dr. Hector Salinas</td>
-                    <td>Dr. Sofia Ramos</td>
-                    <td><span class="status status-under-review">Under review</span></td>
-                    <td class="text-end"><button type="button" class="btn btn-sm btn-outline-primary" data-bs-toggle="modal" data-bs-target="#resultModal" data-protocol-id="2026-012">Open</button></td>
-                </tr>
-                <tr>
-                    <td class="protocol-num">2026-003</td>
-                    <td class="protocol-title">Workplace safety attitudes among warehouse employees</td>
-                    <td>Dr. Jane Doe</td>
-                    <td>Dr. Alan Reyes</td>
-                    <td><span class="status status-denied">Denied</span></td>
-                    <td class="text-end"><button type="button" class="btn btn-sm btn-outline-primary" data-bs-toggle="modal" data-bs-target="#resultModal" data-protocol-id="2026-003">Open</button></td>
-                </tr>
-            </tbody>
-        </table>
-    </div>
+    @if (Model.LoadFailed)
+    {
+        <div class="alert alert-danger mb-0" role="alert">
+            The search couldn't run because the database didn't respond. Please try again in a moment.
+        </div>
+    }
+    else
+    {
+        <div class="table-responsive">
+            <table class="table irb-table">
+                <thead>
+                    <tr>
+                        <th>Protocol #</th>
+                        <th>Title</th>
+                        <th>PI</th>
+                        <th>Reviewer</th>
+                        <th>Submitted</th>
+                        <th>Status</th>
+                        <th></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @if (Model.Results.Count == 0)
+                    {
+                        <tr>
+                            <td colspan="7" class="text-center text-muted py-4">No proposals match these filters.</td>
+                        </tr>
+                    }
+                    @foreach (var p in Model.Results)
+                    {
+                        var active = p.ActiveReviewers().ToList();
+                        <tr>
+                            <td class="protocol-num">@p.ProtocolNumber</td>
+                            <td class="protocol-title">
+                                @p.Title
+                                @if (p.IsMonitoredBy(Model.CurrentUserId))
+                                {
+                                    <span class="badge text-bg-light border ms-1">Monitored</span>
+                                }
+                            </td>
+                            <td>@p.PIName</td>
+                            <td>
+                                @if (active.Count == 0)
+                                {
+                                    <span class="text-muted">Not assigned</span>
+                                }
+                                else
+                                {
+                                    @string.Join(", ", active.Select(r => r.ReviewerName))
+                                }
+                            </td>
+                            <td>@DisplayFormat.Date(p.SubmissionDate)</td>
+                            <td><span class="status @ProtocolStatuses.CssClass(p.CurrentStatus)">@p.CurrentStatus</span></td>
+                            <td class="text-end">
+                                <button type="button" class="btn btn-sm btn-outline-primary"
+                                        data-bs-toggle="modal" data-bs-target="#submissionModal" data-protocol-id="@p.Id">Open</button>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
 </section>
 
-@* Search result pop-up: PIs, reviewers, status, and "Monitor Proposal". TODO: fill with the selected result. *@
-<div class="modal fade irb-modal" id="resultModal" tabindex="-1" aria-labelledby="resultModalLabel" aria-hidden="true">
-    <div class="modal-dialog modal-lg">
-        <div class="modal-content">
-            <div class="modal-header">
-                <h2 class="modal-title fs-5" id="resultModalLabel">
-                    <small>Protocol 2026-017</small>
-                    Attitudes toward telehealth among rural seniors
-                </h2>
-                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
-            </div>
-
-            <div class="modal-body">
-                <dl class="detail-grid mb-0">
-                    <div><dt>Status</dt><dd><span class="status status-submitted">Submitted</span></dd></div>
-                    <div><dt>Submitted</dt><dd>Sep 30, 2026</dd></div>
-                    <div><dt>Principal Investigator</dt><dd>Dr. Rosa Treviño</dd></div>
-                    <div><dt>Co-PIs</dt><dd>Dr. Miguel Ortiz</dd></div>
-                    <div><dt>Reviewers</dt><dd class="text-muted">None assigned yet</dd></div>
-                </dl>
-            </div>
-
-            <div class="modal-footer">
-                <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Back to results</button>
-                @* TODO: add the proposal to this admin's monitored list. Show "Monitoring" if it already is. *@
-                <button type="button" class="btn btn-irb" data-protocol-id="2026-017">Monitor Proposal</button>
-            </div>
-        </div>
-    </div>
-</div>
+<partial name="_DetailsModal" model="detailsUrl" />

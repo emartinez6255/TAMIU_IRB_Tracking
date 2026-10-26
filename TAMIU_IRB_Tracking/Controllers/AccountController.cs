@@ -2,18 +2,24 @@
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
-using System.Security.Claims;
+using Microsoft.AspNetCore.RateLimiting;
+using TAMIU_IRB_Tracking.Authorization;
 using TAMIU_IRB_Tracking.Data;
+using TAMIU_IRB_Tracking.Models;
 
 namespace TAMIU_IRB_Tracking.Controllers
 {
     public class AccountController : Controller
     {
         private readonly MongoUserService _userService;
+        private readonly MongoAuditService _audit;
+        private readonly ILogger<AccountController> _logger;
 
-        public AccountController(MongoUserService userService)
+        public AccountController(MongoUserService userService, MongoAuditService audit, ILogger<AccountController> logger)
         {
             _userService = userService;
+            _audit = audit;
+            _logger = logger;
         }
 
         // returnUrl is set automatically when a signed-out user tries to open a protected page.
@@ -30,9 +36,12 @@ namespace TAMIU_IRB_Tracking.Controllers
             return View();
         }
 
+        // At most 10 attempts per IP address every 15 minutes (the "login" policy in Program.cs),
+        // which makes password guessing impractical.
         [HttpPost]
         [AllowAnonymous]
         [ValidateAntiForgeryToken]
+        [EnableRateLimiting("login")]
         public async Task<IActionResult> Login(
             string email,
             string password,
@@ -43,42 +52,24 @@ namespace TAMIU_IRB_Tracking.Controllers
                 : await _userService.GetUserByEmailAsync(email);
 
             // Same message for every failure so nobody can tell which emails have accounts.
-            if (user == null || !user.IsActive || !_userService.VerifyPassword(user, password))
+            if (user == null || !user.IsActive || string.IsNullOrEmpty(password) || !_userService.VerifyPassword(user, password))
             {
+                _logger.LogWarning("Failed login for {Email} from {Ip}", email, HttpContext.Connection.RemoteIpAddress);
+                await _audit.LogAsync(null, AuditActions.LoginFailed, details: email?.Trim());
+
                 ViewData["Error"] = "Invalid email or password.";
                 ViewData["Email"] = email;
                 ViewData["ReturnUrl"] = returnUrl;
                 return View();
             }
 
-            var claims = new List<Claim>
-            {
-                new Claim(
-                    ClaimTypes.NameIdentifier,
-                    user.Id ?? user.Email),
-
-                new Claim(
-                    ClaimTypes.Name,
-                    $"{user.FirstName} {user.LastName}"),
-
-                new Claim(
-                    ClaimTypes.Email,
-                    user.Email),
-
-                new Claim(
-                    ClaimTypes.Role,
-                    user.Role)
-            };
-
-            var identity = new ClaimsIdentity(
-                claims,
-                CookieAuthenticationDefaults.AuthenticationScheme);
-
-            var principal = new ClaimsPrincipal(identity);
+            var principal = IrbClaims.CreatePrincipal(user);
 
             await HttpContext.SignInAsync(
                 CookieAuthenticationDefaults.AuthenticationScheme,
                 principal);
+
+            await _audit.LogAsync(principal, AuditActions.Login);
 
             // Only follow local URLs, so a crafted link can't send users to another site after login.
             if (!string.IsNullOrEmpty(returnUrl) && Url.IsLocalUrl(returnUrl))
@@ -92,6 +83,8 @@ namespace TAMIU_IRB_Tracking.Controllers
         [HttpGet]
         public async Task<IActionResult> Logout()
         {
+            await _audit.LogAsync(User, AuditActions.Logout);
+
             await HttpContext.SignOutAsync(
                 CookieAuthenticationDefaults.AuthenticationScheme);
 

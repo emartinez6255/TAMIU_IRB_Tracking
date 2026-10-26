@@ -136,3 +136,57 @@ document.addEventListener('show.bs.modal', function (event) {
                 '<div class="modal-body">Please close this window and try again. If it keeps happening, check your connection to the database.</div>';
         });
 });
+
+// Admin and reviewer actions inside the pop-up (forms marked data-modal-action in
+// Views/Admin/_ProtocolDetails.cshtml and Views/Reviewer/_ProtocolDetails.cshtml).
+// The server answers with the refreshed pop-up (200) or a message saying why not (422),
+// which is shown in the form's [data-action-result].
+document.addEventListener('submit', function (event) {
+    var form = event.target;
+    if (!form.matches('[data-modal-action]')) return;
+    event.preventDefault();
+
+    var confirmText = form.getAttribute('data-confirm');
+    if (confirmText && !window.confirm(confirmText)) return;
+
+    var modal = form.closest('.modal');
+    var content = modal.querySelector('.modal-content');
+    var result = form.querySelector('[data-action-result]');
+    var button = form.querySelector('button[type="submit"]');
+    button.disabled = true;
+
+    fetch(form.action, { method: 'POST', body: new FormData(form), credentials: 'same-origin' })
+        .then(function (response) {
+            if (response.redirected && response.url.indexOf('/Account/Login') !== -1) {
+                window.location.href = response.url;
+                throw new Error('login required');
+            }
+            return response.text().then(function (html) {
+                return { ok: response.ok, status: response.status, html: html };
+            });
+        })
+        .then(function (res) {
+            if (res.ok) {
+                content.innerHTML = res.html;
+                // The list behind the pop-up (monitored proposals, search results) is now out of date.
+                modal.setAttribute('data-changed', '1');
+            } else if (res.status === 422 && result) {
+                result.innerHTML = res.html;
+            } else {
+                throw new Error('HTTP ' + res.status);
+            }
+        })
+        .catch(function (error) {
+            if (error.message === 'login required') return;
+            if (result) result.innerHTML = '<div class="alert alert-danger mb-0" role="alert">Something went wrong. Please try again.</div>';
+        })
+        .finally(function () {
+            button.disabled = false;
+        });
+});
+
+// After an action changed something in the pop-up, refresh the page when it closes so the
+// tables and counters behind it are up to date.
+document.addEventListener('hidden.bs.modal', function (event) {
+    if (event.target.getAttribute('data-changed') === '1') window.location.reload();
+});

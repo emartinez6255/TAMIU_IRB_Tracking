@@ -1,0 +1,168 @@
+@*
+    ORSP Admin "Accounts" page.
+    Create Account step 4: a new account has no recognized role until an admin verifies it here
+    by choosing the role. An account with the wrong role access can be changed or deactivated
+    (deactivated users can't sign in, and anyone already signed in is logged out within 5 minutes).
+*@
+@using TAMIU_IRB_Tracking.Helpers
+@model AdminUsersViewModel
+@{
+    ViewData["Title"] = "Accounts";
+    string returnUrl = Url.Action("Users", "Admin")!;
+    var pending = Model.PendingVerification.ToList();
+    var verified = Model.Verified.ToList();
+}
+
+<div class="page-header">
+    <div>
+        <h1>Accounts</h1>
+        <p>Verify new accounts, change a role, or deactivate an account that shouldn't have access.</p>
+    </div>
+    <div class="page-actions">
+        <a class="btn btn-outline-secondary" asp-controller="Dashboard" asp-action="Index">Back to dashboard</a>
+    </div>
+</div>
+
+@if (TempData["UsersMessage"] is string usersMessage)
+{
+    <div class="alert alert-success" role="status">@usersMessage</div>
+}
+@if (TempData["UsersError"] is string usersError)
+{
+    <div class="alert alert-danger" role="alert">@usersError</div>
+}
+
+<section class="irb-card">
+    <div class="irb-card-header">
+        <h2>Awaiting verification (@pending.Count)</h2>
+        <span class="hint">These users only see "awaiting verification" until you choose their role</span>
+    </div>
+
+    @if (pending.Count == 0)
+    {
+        <p class="text-muted mb-0">No accounts are waiting.</p>
+    }
+    else
+    {
+        <div class="table-responsive">
+            <table class="table irb-table">
+                <thead>
+                    <tr>
+                        <th>Name</th>
+                        <th>Email</th>
+                        <th>Requested role</th>
+                        <th>Created</th>
+                        <th></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var u in pending)
+                    {
+                        <tr>
+                            <td>@u.FirstName @u.LastName</td>
+                            <td>@u.Email</td>
+                            <td class="text-muted">@(string.IsNullOrWhiteSpace(u.Role) ? "Not given" : u.Role)</td>
+                            <td>@DisplayFormat.Date(u.CreatedDate)</td>
+                            <td class="text-end">
+                                <div class="d-flex gap-2 justify-content-end flex-wrap">
+                                    <form method="post" asp-controller="Admin" asp-action="UpdateUser" class="d-flex gap-2">
+                                        <input type="hidden" name="userId" value="@u.Id" />
+                                        <input type="hidden" name="isActive" value="true" />
+                                        <input type="hidden" name="returnUrl" value="@returnUrl" />
+                                        <select class="form-select form-select-sm w-auto" name="role" required aria-label="Role for @u.FirstName @u.LastName">
+                                            <option value="" selected disabled>Choose a role</option>
+                                            @foreach (var (value, label) in IrbRoles.AssignableRoles)
+                                            {
+                                                <option value="@value">@label</option>
+                                            }
+                                        </select>
+                                        <button type="submit" class="btn btn-sm btn-success">Verify</button>
+                                    </form>
+                                    <form method="post" asp-controller="Admin" asp-action="UpdateUser"
+                                          onsubmit="return confirm('Deactivate this account? They will not be able to sign in.');">
+                                        <input type="hidden" name="userId" value="@u.Id" />
+                                        <input type="hidden" name="role" value="@IrbRoles.Unverified" />
+                                        <input type="hidden" name="isActive" value="false" />
+                                        <input type="hidden" name="returnUrl" value="@returnUrl" />
+                                        <button type="submit" class="btn btn-sm btn-outline-danger">Remove</button>
+                                    </form>
+                                </div>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+</section>
+
+<section class="irb-card">
+    <div class="irb-card-header">
+        <h2>All accounts (@verified.Count)</h2>
+        <span class="hint">Change a role or untick Active to remove someone's access</span>
+    </div>
+
+    <div class="table-responsive">
+        <table class="table irb-table">
+            <thead>
+                <tr>
+                    <th>Name</th>
+                    <th>Email</th>
+                    <th>Current role</th>
+                    <th>Created</th>
+                    <th></th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var u in verified)
+                {
+                    bool isSelf = u.Id == Model.CurrentUserId;
+                    string? normalized = IrbRoles.Normalize(u.Role);
+                    <tr class="@(u.IsActive ? "" : "table-secondary")">
+                        <td>
+                            @u.FirstName @u.LastName
+                            @if (isSelf)
+                            {
+                                <span class="badge text-bg-light border ms-1">You</span>
+                            }
+                            @if (!u.IsActive)
+                            {
+                                <span class="badge text-bg-secondary ms-1">Deactivated</span>
+                            }
+                        </td>
+                        <td>@u.Email</td>
+                        <td>@IrbRoles.Label(u.Role)</td>
+                        <td>@DisplayFormat.Date(u.CreatedDate)</td>
+                        <td class="text-end">
+                            <form method="post" asp-controller="Admin" asp-action="UpdateUser"
+                                  class="d-flex gap-2 align-items-center justify-content-end flex-wrap">
+                                <input type="hidden" name="userId" value="@u.Id" />
+                                <input type="hidden" name="returnUrl" value="@returnUrl" />
+                                <select class="form-select form-select-sm w-auto" name="role" aria-label="Role for @u.FirstName @u.LastName">
+                                    <option value="@IrbRoles.Unverified" selected="@(normalized == null)">Not verified</option>
+                                    @foreach (var (value, label) in IrbRoles.AssignableRoles)
+                                    {
+                                        <option value="@value" selected="@(normalized != null && normalized == IrbRoles.Normalize(value))">@label</option>
+                                    }
+                                </select>
+                                @if (isSelf)
+                                {
+                                    <input type="hidden" name="isActive" value="true" />
+                                    <span class="small text-muted">Active</span>
+                                }
+                                else
+                                {
+                                    <div class="form-check form-switch m-0">
+                                        <input class="form-check-input" type="checkbox" name="isActive" value="true" id="active-@u.Id" checked="@u.IsActive">
+                                        <label class="form-check-label small" for="active-@u.Id">Active</label>
+                                    </div>
+                                }
+                                <button type="submit" class="btn btn-sm btn-irb">Save</button>
+                            </form>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+</section>
