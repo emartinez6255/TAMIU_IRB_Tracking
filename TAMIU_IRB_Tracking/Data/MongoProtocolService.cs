@@ -534,6 +534,15 @@ namespace TAMIU_IRB_Tracking.Data
                 updated = await GetByIdAsync(updated.Id!);
             }
 
+            // Accepting starts the review. Only from "Reviewer assigned", so a later status
+            // (e.g. a second reviewer accepting after "Review completed") is never overwritten.
+            if (accept && updated.CurrentStatus == ProtocolStatuses.ReviewerAssigned)
+            {
+                await UpdateStatusAsync(updated.Id!, ProtocolStatuses.UnderReview, reviewerUserId, reviewerName,
+                    $"{reviewerName} accepted the review assignment.");
+                updated = await GetByIdAsync(updated.Id!);
+            }
+
             return updated;
         }
 
