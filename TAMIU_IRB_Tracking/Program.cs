@@ -17,6 +17,9 @@ builder.Services.AddScoped<MongoUserService>();
 builder.Services.AddScoped<MongoProtocolService>();
 builder.Services.AddScoped<MongoNotificationService>();
 builder.Services.AddScoped<MongoAuditService>();
+builder.Services.AddSingleton<TAMIU_IRB_Tracking.Email.IrbEmailSender>();          // IRB Progress Mail + IRB Account Recovery
+builder.Services.AddScoped<PasswordResetService>();                                 // IRB Account Recovery
+builder.Services.AddHostedService<TAMIU_IRB_Tracking.Email.EmailAlertService>();   // IRB Progress Mail
 builder.Services.AddSingleton<ClamAvScanner>();
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddScoped<IPasswordHasher<MongoUser>, PasswordHasher<MongoUser>>();
