@@ -1,0 +1,19 @@
+# Compiles the project on GitHub after every push, so the team knows the code builds
+# without anyone opening Visual Studio. See the "Actions" tab on GitHub for the result.
+name: Build check
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Build
+        run: dotnet build TAMIU_IRB_Tracking/TAMIU_IRB_Tracking.csproj --configuration Release
