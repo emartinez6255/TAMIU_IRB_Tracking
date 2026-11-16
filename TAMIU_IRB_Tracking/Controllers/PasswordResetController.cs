@@ -77,7 +77,13 @@ namespace TAMIU_IRB_Tracking.Controllers
                 if (user?.Id != null && user.IsActive)
                 {
                     string token = await _resets.CreateAsync(user, HttpContext.Connection.RemoteIpAddress?.ToString());
-                    string link = Url.Action(nameof(ResetPassword), "PasswordReset", new { token }, Request.Scheme)!;
+                    string? link = BuildResetLink(token);
+                    if (link == null)
+                    {
+                        _logger.LogError("Password reset link not sent: set Email:AppBaseUrl to the site's address (e.g. https://irb.tamiu.edu).");
+                        await _audit.LogAsync(null, "PasswordResetRequested", details: "link not sent: Email:AppBaseUrl missing", targetUserId: user.Id);
+                        return View(model);
+                    }
 
                     string html = IrbEmailSender.BuildHtml(
                         "Reset your IRB Tracking password",
@@ -191,6 +197,22 @@ namespace TAMIU_IRB_Tracking.Controllers
                 return "The two passwords don't match.";
 
             return null;
+        }
+
+        // The emailed link must point at our own site. The request's Host header can be forged
+        // (AllowedHosts is "*"), so building the link from it would let an attacker get a victim
+        // a real reset email whose link leads to the attacker's site ("password reset poisoning").
+        // Use the configured Email:AppBaseUrl; fall back to the request only on a developer's computer.
+        private string? BuildResetLink(string token)
+        {
+            string path = Url.Action(nameof(ResetPassword), "PasswordReset", new { token })!;
+
+            if (!string.IsNullOrWhiteSpace(_email.AppBaseUrl))
+                return _email.AppBaseUrl + path;
+
+            return _environment.IsDevelopment()
+                ? Url.Action(nameof(ResetPassword), "PasswordReset", new { token }, Request.Scheme)
+                : null;
         }
 
         // Pages with reset links must not be kept in the browser cache on shared computers.

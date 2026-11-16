@@ -3,6 +3,10 @@ using MongoDB.Bson.Serialization.Attributes;
 
 namespace TAMIU_IRB_Tracking.Models
 {
+    // Fields this class doesn't know (e.g. ones a newer version of the app added to the shared
+    // database) are ignored. Without this, one such field makes the whole account unreadable:
+    // that user can't sign in and every page that lists accounts fails.
+    [BsonIgnoreExtraElements]
     public class MongoUser
     {
         [BsonId]

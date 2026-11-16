@@ -221,7 +221,10 @@ namespace TAMIU_IRB_Tracking.Data
 
                 return null;
             }
-            catch (InvalidDataException)
+            // A truncated or malformed zip can fail in several ways, not only InvalidDataException
+            // (e.g. a tiny file throws ArgumentOutOfRangeException while seeking). All of them mean
+            // the upload is unreadable, which must be a form error, not a crash.
+            catch (Exception ex) when (ex is InvalidDataException or ArgumentException or IOException or NotSupportedException)
             {
                 return $"\"{name}\" is damaged or not a real DOCX file.";
             }

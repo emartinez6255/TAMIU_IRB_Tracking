@@ -97,6 +97,7 @@ namespace TAMIU_IRB_Tracking.Models
     }
 
     // Points to one file stored in GridFS.
+    [BsonIgnoreExtraElements]
     public class ProtocolFileRef
     {
         [BsonRepresentation(BsonType.ObjectId)]
@@ -118,6 +119,7 @@ namespace TAMIU_IRB_Tracking.Models
         public DateTime UploadDate { get; set; }
     }
 
+    [BsonIgnoreExtraElements]
     public class ProtocolStatusChange
     {
         public string Status { get; set; } = string.Empty;
@@ -128,6 +130,7 @@ namespace TAMIU_IRB_Tracking.Models
     }
 
     // One review assignment (Assign Reviewer / Accept-Deny Review Assignment use cases).
+    [BsonIgnoreExtraElements]
     public class ProtocolReviewer
     {
         public string ReviewerUserId { get; set; } = string.Empty;
@@ -144,6 +147,7 @@ namespace TAMIU_IRB_Tracking.Models
     }
 
     // One piece of feedback from the ORSP office (Provide Feedback use case).
+    [BsonIgnoreExtraElements]
     public class ProtocolFeedback
     {
         [BsonRepresentation(BsonType.ObjectId)]
