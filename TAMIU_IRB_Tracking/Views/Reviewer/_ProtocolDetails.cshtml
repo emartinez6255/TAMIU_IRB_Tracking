@@ -10,10 +10,6 @@
     var message = ViewData["Message"] as string;
 
     var history = Model.StatusHistory.OrderByDescending(h => h.ChangedDate).ToList();
-    var documents = Model.Documents
-        .OrderBy(d => d.Category switch { "ProtocolNarrative" => 0, "ConsentForm" => 1, "Recruitment" => 2, _ => 3 })
-        .ThenBy(d => d.FileName)
-        .ToList();
 }
 
 <div class="modal-header">
@@ -65,27 +61,20 @@
 
     <div class="modal-section">
         <h3>Documents</h3>
-        @if (documents.Count == 0)
-        {
-            <p class="text-muted mb-0">No documents were uploaded.</p>
-        }
-        @foreach (var d in documents)
-        {
-            <div class="doc-row">
-                <span>
-                    <span class="fw-semibold">@d.FileName</span>
-                    <span class="meta d-block">@DisplayFormat.DocumentCategory(d.Category) &middot; @DisplayFormat.FileSize(d.Length)</span>
-                </span>
-                <a class="btn btn-sm btn-outline-secondary" asp-controller="Documents" asp-action="Download" asp-route-id="@d.FileId">Download</a>
-            </div>
-        }
+        <partial name="_DocumentList" model="Model.Documents" />
     </div>
+
+    <partial name="_RevisionHistory" model="Model" />
 
     <div class="modal-section">
         <h3>Update review status</h3>
         @if (Model.IsDecided)
         {
             <p class="text-muted mb-0">The ORSP office has made a final decision on this proposal, so its status can't be changed.</p>
+        }
+        else if (Model.CurrentStatus == ProtocolStatuses.RevisionsRequested)
+        {
+            <p class="text-muted mb-0">ORSP has asked the PI for revisions. You can update the status again once the PI resubmits.</p>
         }
         else
         {
@@ -106,9 +95,9 @@
                         <button type="submit" class="btn btn-irb">Update status</button>
                     </div>
                 </div>
-                <label for="reviewComments" class="form-label mt-3">Comments for the status history (optional)</label>
+                <label for="reviewComments" class="form-label mt-3">Private note for the ORSP office (optional)</label>
                 <textarea class="form-control" id="reviewComments" name="comments" rows="3" maxlength="2000"></textarea>
-                <div class="form-text">Everyone with access to this proposal is notified. Only ORSP admins can accept or deny a proposal.</div>
+                <div class="form-text">Only ORSP admins and reviewers can read this note. The PI and Co-PIs are notified of the new status but never see your note. Only ORSP admins can accept or deny a proposal.</div>
                 <div class="mt-2" data-action-result aria-live="polite"></div>
             </form>
         }
@@ -127,6 +116,10 @@
                     @if (!string.IsNullOrWhiteSpace(h.Comments))
                     {
                         <div class="mt-1">@h.Comments</div>
+                    }
+                    @if (!string.IsNullOrWhiteSpace(h.ReviewerNote))
+                    {
+                        <div class="reviewer-note mt-1"><span class="reviewer-note-label">Private reviewer note</span> @h.ReviewerNote</div>
                     }
                 </li>
             }

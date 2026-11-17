@@ -33,6 +33,7 @@
     <div class="stat"><span class="stat-value">@Model.Total</span><span class="stat-label">Total submissions</span></div>
     <div class="stat accent-red"><span class="stat-value">@Model.AwaitingReview</span><span class="stat-label">Awaiting a reviewer</span></div>
     <div class="stat accent-gold"><span class="stat-value">@Model.InReview</span><span class="stat-label">In review</span></div>
+    <div class="stat accent-orange"><span class="stat-value">@Model.NeedsRevisions</span><span class="stat-label">Needs revisions</span></div>
     <div class="stat accent-green"><span class="stat-value">@Model.Accepted</span><span class="stat-label">Accepted</span></div>
 </div>
 
@@ -114,9 +115,10 @@
                         <li>
                             <div class="meta">@protocol.ProtocolNumber &middot; @DisplayFormat.Date(change.ChangedDate)</div>
                             <span class="status @ProtocolStatuses.CssClass(change.Status)">@change.Status</span>
-                            @if (!string.IsNullOrWhiteSpace(change.Comments))
+                            @* Reviewer notes are confidential: never shown to the PI or Co-PIs. *@
+                            @if (protocol.CommentForResearchers(change) is { Length: > 0 } comment)
                             {
-                                <div class="mt-1 small">@change.Comments</div>
+                                <div class="mt-1 small">@comment</div>
                             }
                         </li>
                     }

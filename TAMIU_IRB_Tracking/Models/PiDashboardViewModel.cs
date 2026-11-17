@@ -18,6 +18,8 @@ namespace TAMIU_IRB_Tracking.Models
         public int InReview => Protocols.Count(p => p.CurrentStatus is
             ProtocolStatuses.ReviewerAssigned or ProtocolStatuses.UnderReview or ProtocolStatuses.ReviewCompleted);
 
+        public int NeedsRevisions => Protocols.Count(p => p.CurrentStatus == ProtocolStatuses.RevisionsRequested);
+
         public int Accepted => Protocols.Count(p => p.CurrentStatus == ProtocolStatuses.Accepted);
 
         // The 5 most recently submitted proposals (Protocols is already newest first).

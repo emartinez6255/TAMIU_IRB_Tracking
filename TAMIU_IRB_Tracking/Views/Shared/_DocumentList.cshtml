@@ -1,0 +1,40 @@
+@*
+    A proposal's files with Download buttons, used by the PI, Admin and Reviewer pop-ups.
+    When the PI has resubmitted, files are grouped by round (newest first) so everyone can tell
+    the revised versions from the original submission.
+*@
+@using TAMIU_IRB_Tracking.Helpers
+@model List<ProtocolFileRef>
+@{
+    var rounds = Model
+        .GroupBy(d => d.Round)
+        .OrderByDescending(g => g.Key)
+        .Select(g => (Round: g.Key, Files: g
+            .OrderBy(d => d.Category switch { "ProtocolNarrative" => 0, "ConsentForm" => 1, "Recruitment" => 2, _ => 3 })
+            .ThenBy(d => d.FileName)
+            .ToList()))
+        .ToList();
+    bool grouped = rounds.Count > 1;
+}
+
+@if (Model.Count == 0)
+{
+    <p class="text-muted mb-0">No documents were uploaded.</p>
+}
+@foreach (var (round, files) in rounds)
+{
+    if (grouped)
+    {
+        <h4 class="doc-round">@(round == 1 ? "Original submission" : $"Revision {round}")</h4>
+    }
+    foreach (var d in files)
+    {
+        <div class="doc-row">
+            <span>
+                <span class="fw-semibold">@d.FileName</span>
+                <span class="meta d-block">@DisplayFormat.DocumentCategory(d.Category) &middot; @DisplayFormat.FileSize(d.Length)</span>
+            </span>
+            <a class="btn btn-sm btn-outline-secondary" asp-controller="Documents" asp-action="Download" asp-route-id="@d.FileId">Download</a>
+        </div>
+    }
+}

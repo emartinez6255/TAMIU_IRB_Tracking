@@ -83,6 +83,17 @@ namespace TAMIU_IRB_Tracking.Controllers
                 protocol);
             await _audit.LogAsync(User, accept ? AuditActions.AssignmentAccepted : AuditActions.AssignmentDeclined, protocol: protocol);
 
+            // The review has started (Reviewer assigned -> Under review): tell the PI and Co-PIs.
+            if (protocol.CurrentStatus != updated.CurrentStatus && updated.CurrentStatus == ProtocolStatuses.UnderReview)
+            {
+                await _notifications.NotifyAsync(
+                    new[] { protocol.PIUserId }.Concat(protocol.CoPIUserIds),
+                    $"Protocol {protocol.ProtocolNumber} is now under review",
+                    $"A reviewer accepted \"{protocol.Title}\" and the review has started. " +
+                    "You'll be notified when the review is completed.",
+                    protocol);
+            }
+
             _logger.LogInformation("Reviewer {Reviewer} {Verb} assignment for protocol {Number}",
                 IrbClaims.UserEmail(User), verb, protocol.ProtocolNumber);
 
@@ -109,15 +120,24 @@ namespace TAMIU_IRB_Tracking.Controllers
             if (protocol.IsDecided)
                 return Rejected("This proposal already has a final decision and can't be changed.");
 
+            if (protocol.CurrentStatus == ProtocolStatuses.RevisionsRequested)
+                return Rejected("ORSP has asked the PI for revisions. You can update the status again once the PI resubmits.");
+
             if (protocol.CurrentStatus == status)
                 return Rejected($"The proposal is already marked \"{status}\".");
 
+            // The reviewer's comments are a confidential note for ORSP: the PI and Co-PIs only see
+            // that the status changed.
             comments = string.IsNullOrWhiteSpace(comments) ? null : comments.Trim();
             if (comments is { Length: > 2000 })
-                return Rejected("Comments are limited to 2,000 characters.");
+                return Rejected("Notes are limited to 2,000 characters.");
 
-            await _protocols.UpdateStatusAsync(protocol.Id!, status, CurrentUserId, CurrentUserName,
-                comments ?? $"Status set to \"{status}\" by the assigned reviewer.");
+            // Saved only if nobody decided or requested revisions in the meantime.
+            if (!await _protocols.UpdateStatusAsync(protocol.Id!, status, CurrentUserId, CurrentUserName,
+                    $"Status set to \"{status}\" by the assigned reviewer.",
+                    onlyFrom: new[] { ProtocolStatuses.ReviewerAssigned, ProtocolStatuses.UnderReview, ProtocolStatuses.ReviewCompleted },
+                    reviewerNote: comments))
+                return Rejected("The proposal's status changed while you were working on it. Close the pop-up and open it again.");
 
             await _notifications.NotifyAsync(
                 protocol.UserIdsWithAccess().Where(id => id != CurrentUserId),

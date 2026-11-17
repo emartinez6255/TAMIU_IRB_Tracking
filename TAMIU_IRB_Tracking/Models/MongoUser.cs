@@ -27,6 +27,12 @@ namespace TAMIU_IRB_Tracking.Models
 
         public bool IsActive { get; set; } = true;
 
+        // Wrong passwords in a row (AccountController.Login). Reaching MongoUserService.MaxFailedLogins
+        // locks only this account until LockoutEndUtc; a successful sign-in or password reset clears both.
+        public int FailedLoginCount { get; set; }
+
+        public DateTime? LockoutEndUtc { get; set; }
+
         // "First Last" for messages and pages. Not stored in MongoDB.
         [BsonIgnore]
         public string FullName => $"{FirstName} {LastName}".Trim();

@@ -1,0 +1,80 @@
+@*
+    Create Account use case (AccountController.Register).
+    The new account waits for an ORSP admin to verify it and choose its role.
+*@
+@using TAMIU_IRB_Tracking.Helpers
+@model RegisterViewModel
+@{
+    ViewData["Title"] = "Create Account";
+    string domains = Model.AllowedDomains.Count > 0
+        ? string.Join(" or ", Model.AllowedDomains.Select(d => "@" + d))
+        : "";
+}
+
+<div class="row justify-content-center">
+    <div class="col-md-6">
+
+        <div class="text-center mb-4">
+            <h1>Create an account</h1>
+            <p class="lead">TAMIU IRB System</p>
+        </div>
+
+        @if (!string.IsNullOrEmpty(Model.Error))
+        {
+            <div class="alert alert-danger" role="alert">@Model.Error</div>
+        }
+
+        <form asp-controller="Account" asp-action="Register" method="post" data-submit-once>
+            <div class="row g-3 mb-3">
+                <div class="col-sm-6">
+                    <label for="firstName" class="form-label">First name</label>
+                    <input type="text" class="form-control" id="firstName" name="firstName" value="@Model.FirstName"
+                           maxlength="50" autocomplete="given-name" required>
+                </div>
+                <div class="col-sm-6">
+                    <label for="lastName" class="form-label">Last name</label>
+                    <input type="text" class="form-control" id="lastName" name="lastName" value="@Model.LastName"
+                           maxlength="50" autocomplete="family-name" required>
+                </div>
+            </div>
+
+            <div class="mb-3">
+                <label for="email" class="form-label">TAMIU email</label>
+                <input type="email" class="form-control" id="email" name="email" value="@Model.Email"
+                       maxlength="254" autocomplete="email" required aria-describedby="emailHelp">
+                @if (domains.Length > 0)
+                {
+                    <div id="emailHelp" class="form-text">Must end in @domains.</div>
+                }
+            </div>
+
+            <div class="mb-3">
+                <label for="password" class="form-label">Password</label>
+                <input type="password" class="form-control" id="password" name="password"
+                       minlength="@PasswordRules.MinLength" maxlength="@PasswordRules.MaxLength"
+                       autocomplete="new-password" required aria-describedby="passwordHelp">
+                <div id="passwordHelp" class="form-text">@PasswordRules.Hint</div>
+            </div>
+
+            <div class="mb-3">
+                <label for="confirmPassword" class="form-label">Confirm password</label>
+                <input type="password" class="form-control" id="confirmPassword" name="confirmPassword"
+                       minlength="@PasswordRules.MinLength" maxlength="@PasswordRules.MaxLength"
+                       autocomplete="new-password" required>
+            </div>
+
+            <div class="alert alert-info small" role="note">
+                After you create your account, an ORSP administrator verifies it and assigns your role
+                (PI, Co-PI, IRB Reviewer or ORSP Admin). You'll be notified when you have access.
+            </div>
+
+            <div class="d-grid">
+                <button type="submit" class="btn btn-irb">Create account</button>
+            </div>
+        </form>
+
+        <div class="text-center mt-3">
+            Already have an account? <a asp-controller="Account" asp-action="Login">Log in</a>
+        </div>
+    </div>
+</div>

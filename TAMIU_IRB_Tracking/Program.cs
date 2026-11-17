@@ -4,8 +4,6 @@ using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
-using Microsoft.AspNetCore.RateLimiting;
-using Microsoft.EntityFrameworkCore;
 using TAMIU_IRB_Tracking.Authorization;
 using TAMIU_IRB_Tracking.Data;
 using TAMIU_IRB_Tracking.Models;
@@ -17,6 +15,7 @@ builder.Services.AddScoped<MongoUserService>();
 builder.Services.AddScoped<MongoProtocolService>();
 builder.Services.AddScoped<MongoNotificationService>();
 builder.Services.AddScoped<MongoAuditService>();
+builder.Services.AddHostedService<MongoIndexSetup>();                              // unique indexes before the first request
 builder.Services.AddSingleton<TAMIU_IRB_Tracking.Email.IrbEmailSender>();          // IRB Progress Mail + IRB Account Recovery
 builder.Services.AddScoped<PasswordResetService>();                                 // IRB Account Recovery
 builder.Services.AddHostedService<TAMIU_IRB_Tracking.Email.EmailAlertService>();   // IRB Progress Mail
@@ -99,7 +98,9 @@ builder.Services.AddAuthorization(options =>
     options.AddPolicy(IrbRoles.ResearcherPolicy, p => p.RequireAssertion(c => IrbRoles.IsInAnyRole(c.User, IrbRoles.PI, IrbRoles.CoPI)));
 });
 
-// Rate limits. Used with [EnableRateLimiting("...")] on the login and upload actions.
+// Rate limits. Used with [EnableRateLimiting("...")] on the password reset and upload actions.
+// Sign-in itself is protected per account instead (AccountController.Login), so a shared IP
+// address like campus Wi-Fi can't lock everyone out.
 builder.Services.AddRateLimiter(options =>
 {
     options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
@@ -110,13 +111,25 @@ builder.Services.AddRateLimiter(options =>
             "Too many attempts from this account or address. Please wait a few minutes and try again.", token);
     };
 
-    // 10 login attempts per IP address every 15 minutes.
-    options.AddPolicy("login", httpContext =>
+    // 10 password reset requests per IP address every 15 minutes (stops flooding someone's inbox).
+    options.AddPolicy("password-reset", httpContext =>
         RateLimitPartition.GetFixedWindowLimiter(
             httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown",
             _ => new FixedWindowRateLimiterOptions
             {
                 PermitLimit = 10,
+                Window = TimeSpan.FromMinutes(15),
+                QueueLimit = 0
+            }));
+
+    // 30 sign-up attempts per IP address every 15 minutes. Stops a script from filling the
+    // admins' verification list, while people sharing campus Wi-Fi can still fix typos and retry.
+    options.AddPolicy("register", httpContext =>
+        RateLimitPartition.GetFixedWindowLimiter(
+            httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+            _ => new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = 30,
                 Window = TimeSpan.FromMinutes(15),
                 QueueLimit = 0
             }));
@@ -134,8 +147,6 @@ builder.Services.AddRateLimiter(options =>
                 QueueLimit = 0
             }));
 });
-
-builder.Services.AddDbContext<ApplicationDbContext>(options => options.UseSqlServer(builder.Configuration.GetConnectionString("DefaultConnection")));
 
 // Add services to the container.
 builder.Services.AddControllersWithViews();

@@ -16,19 +16,20 @@
     };
 
     bool decided = Model.CurrentStatus is ProtocolStatuses.Accepted or ProtocolStatuses.Denied;
-    int currentIndex = decided ? 4 : Array.IndexOf(stages, Model.CurrentStatus);
+    bool revisionsRequested = Model.CurrentStatus == ProtocolStatuses.RevisionsRequested;
+    // "Revisions requested" pauses the review, so it is shown in place of the review-completed step.
+    int currentIndex = decided ? 4 : revisionsRequested ? 3 : Array.IndexOf(stages, Model.CurrentStatus);
     if (currentIndex < 0) currentIndex = 0;
 
     bool isPI = ViewData["IsPI"] as bool? ?? false;
     var coPIs = ViewData["CoPIs"] as List<MongoUser> ?? new List<MongoUser>();
     var coPIMessage = ViewData["CoPIMessage"] as string;
+    var notice = ViewData["Notice"] as string;
+    var openRevision = Model.OpenRevision();
 
     var history = Model.StatusHistory.OrderByDescending(h => h.ChangedDate).ToList();
     var feedback = Model.Feedback.OrderByDescending(f => f.CreatedDate).ToList();
-    var documents = Model.Documents
-        .OrderBy(d => d.Category switch { "ProtocolNarrative" => 0, "ConsentForm" => 1, "Recruitment" => 2, _ => 3 })
-        .ThenBy(d => d.FileName)
-        .ToList();
+    const string acceptedTypes = ".pdf,.doc,.docx";
 }
 
 <div class="modal-header">
@@ -40,6 +41,48 @@
 </div>
 
 <div class="modal-body">
+    @if (!string.IsNullOrEmpty(notice))
+    {
+        <div class="alert alert-success" role="status">@notice</div>
+    }
+
+    @if (revisionsRequested && openRevision != null)
+    {
+        <div class="revision-request" role="region" aria-label="Revisions requested">
+            <h3>Revisions requested by ORSP</h3>
+            <div class="meta">@openRevision.RequestedByName &middot; @DisplayFormat.DateAndTime(openRevision.RequestedDate)</div>
+            <div class="mt-2 prewrap">@openRevision.RequestText</div>
+
+            @if (isPI)
+            {
+                <form method="post" asp-controller="Protocols" asp-action="Resubmit" enctype="multipart/form-data" data-modal-action
+                      data-confirm="Resubmit this proposal? ORSP and the reviewer will be notified." class="mt-3">
+                    <input type="hidden" name="ProtocolId" value="@Model.Id" />
+                    <label for="resubmitResponse" class="form-label fw-semibold">Your response</label>
+                    <textarea class="form-control" id="resubmitResponse" name="Response" rows="4" maxlength="5000" required
+                              placeholder="Explain what you changed and where."></textarea>
+
+                    <div class="form-text mb-2">Upload only the files you revised (PDF, DOC or DOCX). Earlier versions stay available.</div>
+                    <label for="resubmitProtocol" class="form-label mb-1">Revised protocol narrative</label>
+                    <input type="file" class="form-control form-control-sm mb-2" id="resubmitProtocol" name="ProtocolFile" accept="@acceptedTypes" />
+                    <label for="resubmitConsent" class="form-label mb-1">Revised consent forms</label>
+                    <input type="file" class="form-control form-control-sm mb-2" id="resubmitConsent" name="ConsentFiles" accept="@acceptedTypes" multiple />
+                    <label for="resubmitRecruitment" class="form-label mb-1">Revised recruitment materials</label>
+                    <input type="file" class="form-control form-control-sm mb-2" id="resubmitRecruitment" name="RecruitmentFiles" accept="@acceptedTypes" multiple />
+                    <label for="resubmitOther" class="form-label mb-1">Other revised documents</label>
+                    <input type="file" class="form-control form-control-sm mb-3" id="resubmitOther" name="OtherFiles" accept="@acceptedTypes" multiple />
+
+                    <button type="submit" class="btn btn-irb">Resubmit proposal</button>
+                    <div class="mt-2" data-action-result aria-live="polite"></div>
+                </form>
+            }
+            else
+            {
+                <p class="text-muted mt-2 mb-0">The PI can resubmit the proposal from this window.</p>
+            }
+        </div>
+    }
+
     <dl class="detail-grid">
         <div><dt>Status</dt><dd><span class="status @ProtocolStatuses.CssClass(Model.CurrentStatus)">@Model.CurrentStatus</span></dd></div>
         <div><dt>Submitted</dt><dd>@DisplayFormat.Date(Model.SubmissionDate)</dd></div>
@@ -67,7 +110,9 @@
         <ol class="progress-steps" aria-label="Review progress">
             @for (int i = 0; i < stages.Length; i++)
             {
-                string label = i == 4 && decided ? Model.CurrentStatus : stages[i];
+                string label = i == 4 && decided ? Model.CurrentStatus
+                             : i == 3 && revisionsRequested ? ProtocolStatuses.RevisionsRequested
+                             : stages[i];
                 string css = i < currentIndex ? "done"
                            : i == currentIndex ? (Model.CurrentStatus == ProtocolStatuses.Denied ? "denied" : decided ? "done" : "current")
                            : "";
@@ -84,9 +129,10 @@
                         <span class="status @ProtocolStatuses.CssClass(h.Status)">@h.Status</span>
                         <span class="meta">@DisplayFormat.DateAndTime(h.ChangedDate) &middot; @h.ChangedByName</span>
                     </div>
-                    @if (!string.IsNullOrWhiteSpace(h.Comments))
+                    @* Reviewer notes are confidential: never shown to the PI or Co-PIs. *@
+                    @if (Model.CommentForResearchers(h) is { Length: > 0 } comment)
                     {
-                        <div class="mt-1">@h.Comments</div>
+                        <div class="mt-1">@comment</div>
                     }
                 </li>
             }
@@ -95,21 +141,10 @@
 
     <div class="modal-section">
         <h3>Documents</h3>
-        @if (documents.Count == 0)
-        {
-            <p class="text-muted mb-0">No documents were uploaded.</p>
-        }
-        @foreach (var d in documents)
-        {
-            <div class="doc-row">
-                <span>
-                    <span class="fw-semibold">@d.FileName</span>
-                    <span class="meta d-block">@DisplayFormat.DocumentCategory(d.Category) &middot; @DisplayFormat.FileSize(d.Length)</span>
-                </span>
-                <a class="btn btn-sm btn-outline-secondary" asp-controller="Documents" asp-action="Download" asp-route-id="@d.FileId">Download</a>
-            </div>
-        }
+        <partial name="_DocumentList" model="Model.Documents" />
     </div>
+
+    <partial name="_RevisionHistory" model="Model" />
 
     <div class="modal-section" data-copi-section>
         <h3>Co-PIs</h3>

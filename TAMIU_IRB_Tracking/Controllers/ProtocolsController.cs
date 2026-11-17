@@ -59,12 +59,75 @@ namespace TAMIU_IRB_Tracking.Controllers
             return await DetailsPartialAsync(protocol, message: null);
         }
 
-        private async Task<IActionResult> DetailsPartialAsync(MongoProtocol protocol, string? message)
+        // message is shown in the Co-PI section; notice at the top of the pop-up.
+        private async Task<IActionResult> DetailsPartialAsync(MongoProtocol protocol, string? message, string? notice = null)
         {
             ViewData["IsPI"] = protocol.PIUserId == CurrentUserId;
             ViewData["CoPIs"] = await _users.GetUsersByIdsAsync(protocol.CoPIUserIds);
             ViewData["CoPIMessage"] = message;
+            ViewData["Notice"] = notice;
             return PartialView("_SubmissionDetails", protocol);
+        }
+
+        // ---------- Revise and resubmit (PI only) ----------
+        // After ORSP requests revisions, the PI uploads revised files (optional) and a response
+        // (required) from the submission pop-up. Same upload checks as a new submission.
+        [HttpPost]
+        [Authorize(Policy = IrbRoles.PIPolicy)]
+        [ValidateAntiForgeryToken]
+        [EnableRateLimiting("uploads")]
+        [RequestSizeLimit(MongoProtocolService.MaxRequestBytes)]
+        [RequestFormLimits(MultipartBodyLengthLimit = MongoProtocolService.MaxRequestBytes)]
+        public async Task<IActionResult> Resubmit(ResubmissionForm form)
+        {
+            var protocol = await _protocols.GetByIdAsync(form.ProtocolId);
+            if (protocol == null || protocol.PIUserId != CurrentUserId)
+                return NotFound();
+
+            if (protocol.CurrentStatus != ProtocolStatuses.RevisionsRequested || protocol.OpenRevision() == null)
+                return CoPIProblem("This proposal isn't waiting for revisions.");
+
+            string response = (form.Response ?? string.Empty).Trim();
+            if (response.Length == 0)
+                return CoPIProblem("Write a response explaining what you changed.");
+            if (response.Length > 5000)
+                return CoPIProblem("The response is limited to 5,000 characters.");
+
+            var files = form.AllFiles().Select(f => f.File).ToList();
+            foreach (var file in files)
+            {
+                string? error = MongoProtocolService.ValidateFile(file);
+                if (error != null) ModelState.AddModelError(string.Empty, error);
+            }
+            if (ModelState.IsValid)
+                await ScanFilesAsync(files);
+            if (!ModelState.IsValid)
+                return CoPIProblem(string.Join(" ", ModelState.Values.SelectMany(v => v.Errors).Select(e => e.ErrorMessage)));
+
+            MongoProtocol? updated;
+            try
+            {
+                updated = await _protocols.ResubmitAsync(protocol, form, CurrentUserId, IrbClaims.UserName(User));
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Resubmitting protocol {Number} failed", protocol.ProtocolNumber);
+                return CoPIProblem("Your revision could not be saved. Check your connection to the database and try again.");
+            }
+
+            if (updated == null)
+                return CoPIProblem("This proposal isn't waiting for revisions anymore. Close the pop-up and open it again.");
+
+            int round = updated.CurrentRound();
+            await _notifications.NotifyAsync(
+                updated.UserIdsWithAccess().Where(id => id != CurrentUserId),
+                $"Protocol {updated.ProtocolNumber} resubmitted",
+                $"The PI resubmitted \"{updated.Title}\" (revision {round}) with {files.Count} new file(s). It is now {updated.CurrentStatus.ToLowerInvariant()}.",
+                updated);
+            await _audit.LogAsync(User, AuditActions.ProtocolResubmitted, details: $"revision {round}, {files.Count} file(s)", protocol: updated);
+
+            return await DetailsPartialAsync(updated, message: null,
+                notice: $"Revision {round} submitted. ORSP and the reviewer have been notified.");
         }
 
         // ---------- Add a Co-PI (PI only) ----------
@@ -144,7 +207,7 @@ namespace TAMIU_IRB_Tracking.Controllers
         [Authorize(Policy = IrbRoles.PIPolicy)]
         public IActionResult Create()
         {
-            return View(new ProtocolSubmission());
+            return View(new ProtocolSubmission { SubmissionKey = Guid.NewGuid().ToString("N") });
         }
 
         // Saves the proposal to MongoDB and the uploaded files to GridFS.
@@ -180,10 +243,15 @@ namespace TAMIU_IRB_Tracking.Controllers
             }
 
             if (ModelState.IsValid)
-                await ScanFilesAsync(form);
+                await ScanFilesAsync(form.AllFiles().Select(f => f.File));
+
+            // Only our own random ids are accepted; anything else just isn't de-duplicated.
+            if (form.SubmissionKey != null && !Guid.TryParseExact(form.SubmissionKey, "N", out _))
+                form.SubmissionKey = null;
 
             if (!ModelState.IsValid)
             {
+                form.SubmissionKey ??= Guid.NewGuid().ToString("N");
                 return View(form);
             }
 
@@ -199,8 +267,21 @@ namespace TAMIU_IRB_Tracking.Controllers
                     saved.ProtocolNumber, saved.Documents.Count, userEmail);
                 await _audit.LogAsync(User, AuditActions.ProtocolSubmitted, details: $"{saved.Documents.Count} file(s)", protocol: saved);
 
+                // Submission confirmation for the PI (emailed by EmailAlertService like every notification).
+                await _notifications.NotifyAsync(userId, "Proposal submitted",
+                    $"Your proposal \"{saved.Title}\" was submitted as protocol {saved.ProtocolNumber} with " +
+                    $"{saved.Documents.Count} file(s). The ORSP office will review it and assign a reviewer.", saved);
+
                 TempData["SubmittedNumber"] = saved.ProtocolNumber;
                 TempData["SubmittedFileCount"] = saved.Documents.Count.ToString();
+                return RedirectToAction(nameof(Index));
+            }
+            catch (DuplicateSubmissionException dup)
+            {
+                // Sent twice (double-click or a repeated Submit): show the proposal that was saved.
+                _logger.LogInformation("Repeated submission of protocol {Number} ignored", dup.Existing.ProtocolNumber);
+                TempData["SubmittedNumber"] = dup.Existing.ProtocolNumber;
+                TempData["SubmittedFileCount"] = dup.Existing.Documents.Count.ToString();
                 return RedirectToAction(nameof(Index));
             }
             catch (Exception ex)
@@ -214,9 +295,9 @@ namespace TAMIU_IRB_Tracking.Controllers
 
         // Sends every file to ClamAV. An infected file fails the form. If the scanner can't be
         // reached, ClamAV:Required decides whether the upload is refused or accepted with a warning.
-        private async Task ScanFilesAsync(ProtocolSubmission form)
+        private async Task ScanFilesAsync(IEnumerable<IFormFile> files)
         {
-            foreach (var (_, file) in form.AllFiles())
+            foreach (var file in files)
             {
                 string name = MongoProtocolService.SafeFileName(file.FileName);
 

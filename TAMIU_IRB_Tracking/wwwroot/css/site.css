@@ -263,6 +263,7 @@ body {
 .stat.accent-red { border-left-color: var(--irb-maroon); }
 .stat.accent-gold { border-left-color: var(--irb-gold); }
 .stat.accent-green { border-left-color: #1a7f4b; }
+.stat.accent-orange { border-left-color: #ea580c; }
 
 /* Tables */
 
@@ -312,8 +313,15 @@ body {
 .status-assigned { background: #ede9fe; color: #5b3cc4; }
 .status-under-review { background: #fff4dd; color: #8a5a00; }
 .status-review-completed { background: #e0f2fe; color: #075985; }
+.status-revisions { background: #ffedd5; color: #9a3412; }
 .status-accepted { background: #e3f4ea; color: #1a7f4b; }
 .status-denied { background: #fde8e8; color: #9a0f17; }
+
+/* Revise and resubmit: the request box in the PI pop-up, and round headings in document lists */
+.revision-request { border: 1px solid #fdba74; background: #fff7ed; border-radius: 8px; padding: 14px 16px; margin-bottom: 18px; }
+.revision-request h3 { font-size: 1rem; margin: 0 0 4px; color: #9a3412; }
+.doc-round { font-size: .8rem; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; color: #6b7280; margin: 14px 0 6px; }
+.doc-round:first-child { margin-top: 0; }
 
 /* Lists inside cards (feedback, assignments) */
 
@@ -490,4 +498,19 @@ body {
   background: #fff8e6;
   border-left: 3px solid var(--irb-gold);
   padding-left: .75rem;
+}
+
+/* A reviewer's confidential note in the status history (ORSP and reviewer views only). */
+.reviewer-note {
+  background: #f3f1fa;
+  border-left: 3px solid #6f5fb0;
+  padding: .35rem .6rem;
+  border-radius: 4px;
+}
+.reviewer-note-label {
+  font-size: .75rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: .03em;
+  color: #5a4a99;
 }

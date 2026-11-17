@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
 using TAMIU_IRB_Tracking.Data;
 using TAMIU_IRB_Tracking.Email;
+using TAMIU_IRB_Tracking.Helpers;
 using TAMIU_IRB_Tracking.Models;
 
 namespace TAMIU_IRB_Tracking.Controllers
@@ -21,9 +22,6 @@ namespace TAMIU_IRB_Tracking.Controllers
     [AllowAnonymous]
     public class PasswordResetController : Controller
     {
-        private const int MinPasswordLength = 8;
-        private const int MaxPasswordLength = 128;
-
         private readonly MongoUserService _users;
         private readonly PasswordResetService _resets;
         private readonly MongoAuditService _audit;
@@ -58,7 +56,7 @@ namespace TAMIU_IRB_Tracking.Controllers
 
         [HttpPost]
         [ValidateAntiForgeryToken]
-        [EnableRateLimiting("login")]
+        [EnableRateLimiting("password-reset")]
         public async Task<IActionResult> ForgotPassword(string? email)
         {
             NoStore();
@@ -136,7 +134,7 @@ namespace TAMIU_IRB_Tracking.Controllers
 
         [HttpPost]
         [ValidateAntiForgeryToken]
-        [EnableRateLimiting("login")]
+        [EnableRateLimiting("password-reset")]
         public async Task<IActionResult> ResetPassword(string? token, string? newPassword, string? confirmPassword)
         {
             NoStore();
@@ -145,7 +143,7 @@ namespace TAMIU_IRB_Tracking.Controllers
             if (user == null)
                 return View(new ResetPasswordViewModel { LinkValid = false });
 
-            string? problem = CheckNewPassword(newPassword, confirmPassword, user.Email);
+            string? problem = PasswordRules.Check(newPassword, confirmPassword, user.Email);
             if (problem != null)
                 return View(new ResetPasswordViewModel { Token = token!, AccountEmail = user.Email, Error = problem });
 
@@ -153,6 +151,8 @@ namespace TAMIU_IRB_Tracking.Controllers
             if (updated == null)
                 return View(new ResetPasswordViewModel { LinkValid = false });
 
+            // A new password also unlocks an account locked by wrong passwords.
+            await _users.ClearFailedLoginsAsync(updated.Id!);
             await _audit.LogAsync(null, "PasswordReset", details: "password changed with an emailed link", targetUserId: updated.Id);
             _logger.LogInformation("Password reset completed for {Email}", updated.Email);
 
@@ -177,26 +177,6 @@ namespace TAMIU_IRB_Tracking.Controllers
         public IActionResult Done()
         {
             return View();
-        }
-
-        private static string? CheckNewPassword(string? password, string? confirm, string email)
-        {
-            if (string.IsNullOrEmpty(password) || password.Length < MinPasswordLength)
-                return $"Your new password must be at least {MinPasswordLength} characters long.";
-
-            if (password.Length > MaxPasswordLength)
-                return $"Your new password can't be longer than {MaxPasswordLength} characters.";
-
-            if (!password.Any(char.IsLetter) || !password.Any(char.IsDigit))
-                return "Use at least one letter and one number in your new password.";
-
-            if (string.Equals(password, email, StringComparison.OrdinalIgnoreCase))
-                return "Your password can't be the same as your email address.";
-
-            if (password != confirm)
-                return "The two passwords don't match.";
-
-            return null;
         }
 
         // The emailed link must point at our own site. The request's Host header can be forged

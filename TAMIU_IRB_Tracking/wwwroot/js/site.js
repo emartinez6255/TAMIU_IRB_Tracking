@@ -194,3 +194,33 @@ document.addEventListener('submit', function (event) {
 document.addEventListener('hidden.bs.modal', function (event) {
     if (event.target.getAttribute('data-changed') === '1') window.location.reload();
 });
+
+// Forms marked data-submit-once (Submit Proposal, Create Account): after the first click the
+// button is disabled and says "Submitting…", so a double-click or an impatient second click
+// during a slow upload doesn't send the form twice. The server also ignores repeats.
+document.addEventListener('submit', function (event) {
+    var form = event.target;
+    if (event.defaultPrevented || !form.matches('[data-submit-once]')) return;
+
+    if (form.dataset.submitting === 'true') {
+        event.preventDefault();
+        return;
+    }
+    form.dataset.submitting = 'true';
+    form.querySelectorAll('button[type="submit"]').forEach(function (button) {
+        button.disabled = true;
+        button.dataset.originalText = button.textContent;
+        button.textContent = 'Submitting\u2026';
+    });
+});
+
+// Coming back with the browser's Back button shows the page from cache: make the buttons usable again.
+window.addEventListener('pageshow', function () {
+    document.querySelectorAll('form[data-submit-once]').forEach(function (form) {
+        delete form.dataset.submitting;
+        form.querySelectorAll('button[type="submit"]').forEach(function (button) {
+            button.disabled = false;
+            if (button.dataset.originalText) button.textContent = button.dataset.originalText;
+        });
+    });
+});

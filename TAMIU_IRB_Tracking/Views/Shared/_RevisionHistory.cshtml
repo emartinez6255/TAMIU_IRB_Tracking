@@ -1,0 +1,32 @@
+@*
+    Revise and resubmit history: each time ORSP asked for changes and how the PI answered.
+    Used by the PI, Admin and Reviewer pop-ups. Renders nothing when there are no revisions.
+*@
+@using TAMIU_IRB_Tracking.Helpers
+@model MongoProtocol
+
+@if (Model.Revisions.Count > 0)
+{
+    <div class="modal-section">
+        <h3>Revision history</h3>
+        <ul class="irb-list mb-0">
+            @foreach (var r in Model.Revisions.OrderByDescending(r => r.RequestedDate))
+            {
+                <li>
+                    <div class="fw-semibold">Revision @r.Round</div>
+                    <div class="meta mt-1">Requested by @r.RequestedByName &middot; @DisplayFormat.DateAndTime(r.RequestedDate)</div>
+                    <div class="mt-1 prewrap">@r.RequestText</div>
+                    @if (r.SubmittedDate.HasValue)
+                    {
+                        <div class="meta mt-2">PI response by @r.SubmittedByName &middot; @DisplayFormat.DateAndTime(r.SubmittedDate.Value)</div>
+                        <div class="mt-1 prewrap">@r.ResponseText</div>
+                    }
+                    else
+                    {
+                        <div class="meta mt-2">Waiting for the PI to resubmit.</div>
+                    }
+                </li>
+            }
+        </ul>
+    </div>
+}

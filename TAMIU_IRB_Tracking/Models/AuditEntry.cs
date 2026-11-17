@@ -47,6 +47,9 @@ namespace TAMIU_IRB_Tracking.Models
         public const string AssignmentDeclined = "AssignmentDeclined";
         public const string StatusChanged = "StatusChanged";
         public const string FeedbackAdded = "FeedbackAdded";
+        public const string RevisionsRequested = "RevisionsRequested";
+        public const string ProtocolResubmitted = "ProtocolResubmitted";
         public const string UserUpdated = "UserUpdated";
+        public const string AccountCreated = "AccountCreated";
     }
 }

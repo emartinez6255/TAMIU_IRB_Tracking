@@ -234,8 +234,13 @@ namespace TAMIU_IRB_Tracking.Data
 
         // Uploads every file to GridFS, then saves the protocol document.
         // If anything fails, the files already uploaded are removed so nothing is left half-saved.
+        // Throws DuplicateSubmissionException if a proposal with the same SubmissionKey was already saved.
         public async Task<MongoProtocol> SubmitAsync(ProtocolSubmission form, string userId, string userName, string userEmail)
         {
+            await EnsureSubmissionKeyIndexAsync();
+            if (form.SubmissionKey != null && await FindBySubmissionKeyAsync(form.SubmissionKey, userId) is { } existing)
+                throw new DuplicateSubmissionException(existing);
+
             var now = DateTime.UtcNow;
 
             var protocol = new MongoProtocol
@@ -251,6 +256,7 @@ namespace TAMIU_IRB_Tracking.Data
                 ParticipantCount = form.ParticipantCount,
                 Population = form.Population?.Trim(),
                 VulnerableGroups = form.VulnerableGroups,
+                SubmissionKey = form.SubmissionKey,
                 PIUserId = userId,
                 PIName = userName,
                 PIEmail = userEmail,
@@ -273,61 +279,205 @@ namespace TAMIU_IRB_Tracking.Data
             {
                 foreach (var (category, file) in form.AllFiles())
                 {
-                    // The stored name is the cleaned-up one; the type comes from our own table,
-                    // never from the browser's Content-Type.
-                    string fileName = SafeFileName(file.FileName);
-                    string contentType = AllowedTypes[Path.GetExtension(fileName)];
-
-                    string sha256;
-                    using (var hashStream = file.OpenReadStream())
-                    {
-                        sha256 = Convert.ToHexStringLower(await SHA256.HashDataAsync(hashStream));
-                    }
-
-                    var options = new GridFSUploadOptions
-                    {
-                        Metadata = new BsonDocument
-                        {
-                            { "protocolId", ObjectId.Parse(protocol.Id) },
-                            { "protocolNumber", protocol.ProtocolNumber },
-                            { "category", category },
-                            { "contentType", contentType },
-                            { "sha256", sha256 },
-                            { "uploadedByUserId", userId },
-                            { "uploadedByName", userName },
-                        }
-                    };
-
-                    ObjectId fileId;
-                    using (var stream = file.OpenReadStream())
-                    {
-                        fileId = await _files.UploadFromStreamAsync(fileName, stream, options);
-                    }
-                    uploadedIds.Add(fileId);
-
-                    protocol.Documents.Add(new ProtocolFileRef
-                    {
-                        FileId = fileId.ToString(),
-                        FileName = fileName,
-                        Category = category,
-                        ContentType = contentType,
-                        Length = file.Length,
-                        Sha256 = sha256,
-                        UploadedByUserId = userId,
-                        UploadedByName = userName,
-                        UploadDate = now,
-                    });
+                    var doc = await UploadFileAsync(protocol, category, file, round: 1, userId, userName, now);
+                    uploadedIds.Add(ObjectId.Parse(doc.FileId));
+                    protocol.Documents.Add(doc);
                 }
 
                 await _protocols.InsertOneAsync(protocol);
                 return protocol;
             }
+            catch (MongoWriteException ex) when (ex.WriteError?.Category == ServerErrorCategory.DuplicateKey
+                                                 && form.SubmissionKey != null)
+            {
+                // The same form arrived twice at the same instant and the other copy was saved first.
+                await DeleteFilesAsync(uploadedIds);
+                var first = await FindBySubmissionKeyAsync(form.SubmissionKey, userId);
+                if (first == null) throw;
+                throw new DuplicateSubmissionException(first);
+            }
             catch
             {
-                foreach (var id in uploadedIds)
+                await DeleteFilesAsync(uploadedIds);
+                throw;
+            }
+        }
+
+        private async Task<MongoProtocol?> FindBySubmissionKeyAsync(string key, string userId) =>
+            await _protocols.Find(p => p.SubmissionKey == key && p.PIUserId == userId).FirstOrDefaultAsync();
+
+        private static int _submissionIndexCreated;
+
+        // Unique index on SubmissionKey (only proposals that have one), created once per app start.
+        public async Task EnsureSubmissionKeyIndexAsync()
+        {
+            if (Interlocked.Exchange(ref _submissionIndexCreated, 1) == 1) return;
+            try
+            {
+                await _protocols.Indexes.CreateOneAsync(new CreateIndexModel<MongoProtocol>(
+                    Builders<MongoProtocol>.IndexKeys.Ascending(p => p.SubmissionKey),
+                    new CreateIndexOptions<MongoProtocol>
+                    {
+                        Name = "submissionKey_unique",
+                        Unique = true,
+                        PartialFilterExpression = Builders<MongoProtocol>.Filter.Type(p => p.SubmissionKey, BsonType.String)
+                    }));
+            }
+            catch
+            {
+                // Submitting still works without it; the check before saving catches most repeats.
+                Interlocked.Exchange(ref _submissionIndexCreated, 0);
+            }
+        }
+
+        // Stores one uploaded file in GridFS and returns the entry for the protocol's Documents list.
+        // Callers run ValidateFile (and the virus scan) first.
+        private async Task<ProtocolFileRef> UploadFileAsync(
+            MongoProtocol protocol, string category, IFormFile file, int round, string userId, string userName, DateTime now)
+        {
+            // The stored name is the cleaned-up one; the type comes from our own table,
+            // never from the browser's Content-Type.
+            string fileName = SafeFileName(file.FileName);
+            string contentType = AllowedTypes[Path.GetExtension(fileName)];
+
+            string sha256;
+            using (var hashStream = file.OpenReadStream())
+            {
+                sha256 = Convert.ToHexStringLower(await SHA256.HashDataAsync(hashStream));
+            }
+
+            var options = new GridFSUploadOptions
+            {
+                Metadata = new BsonDocument
                 {
-                    try { await _files.DeleteAsync(id); } catch { /* best effort cleanup */ }
+                    { "protocolId", ObjectId.Parse(protocol.Id) },
+                    { "protocolNumber", protocol.ProtocolNumber },
+                    { "category", category },
+                    { "contentType", contentType },
+                    { "sha256", sha256 },
+                    { "round", round },
+                    { "uploadedByUserId", userId },
+                    { "uploadedByName", userName },
                 }
+            };
+
+            ObjectId fileId;
+            using (var stream = file.OpenReadStream())
+            {
+                fileId = await _files.UploadFromStreamAsync(fileName, stream, options);
+            }
+
+            return new ProtocolFileRef
+            {
+                FileId = fileId.ToString(),
+                FileName = fileName,
+                Category = category,
+                ContentType = contentType,
+                Length = file.Length,
+                Sha256 = sha256,
+                UploadedByUserId = userId,
+                UploadedByName = userName,
+                UploadDate = now,
+                Round = round,
+            };
+        }
+
+        private async Task DeleteFilesAsync(IEnumerable<ObjectId> ids)
+        {
+            foreach (var id in ids)
+            {
+                try { await _files.DeleteAsync(id); } catch { /* best effort cleanup */ }
+            }
+        }
+
+        // ---------- Revise and resubmit ----------
+
+        // ORSP asks the PI for changes. Only works while the proposal is in one of
+        // ProtocolStatuses.CanRequestRevisionsFrom, checked in the same database update so a
+        // decision recorded at the same moment can't be overwritten. Returns false otherwise.
+        public async Task<bool> RequestRevisionsAsync(MongoProtocol protocol, string adminUserId, string adminName, string requestText)
+        {
+            var now = DateTime.UtcNow;
+            var fb = Builders<MongoProtocol>.Filter;
+
+            var result = await _protocols.UpdateOneAsync(
+                fb.Eq(p => p.Id, protocol.Id) & fb.In(p => p.CurrentStatus, ProtocolStatuses.CanRequestRevisionsFrom),
+                Builders<MongoProtocol>.Update
+                    .Set(p => p.CurrentStatus, ProtocolStatuses.RevisionsRequested)
+                    .Set(p => p.LastUpdated, now)
+                    .Push(p => p.Revisions, new ProtocolRevision
+                    {
+                        Round = protocol.CurrentRound() + 1,
+                        RequestedByUserId = adminUserId,
+                        RequestedByName = adminName,
+                        RequestedDate = now,
+                        RequestText = requestText,
+                    })
+                    .Push(p => p.StatusHistory, new ProtocolStatusChange
+                    {
+                        Status = ProtocolStatuses.RevisionsRequested,
+                        ChangedByUserId = adminUserId,
+                        ChangedByName = adminName,
+                        ChangedDate = now,
+                        Comments = requestText,
+                    }));
+
+            return result.MatchedCount == 1;
+        }
+
+        // The PI answers a revision request: uploads the revised files, records the response and
+        // sends the proposal back to review. It returns to "Under review" when a reviewer has
+        // accepted, "Reviewer assigned" when one is still pending, and "Submitted" otherwise.
+        // Returns the updated protocol, or null if the request was no longer open (nothing is kept).
+        public async Task<MongoProtocol?> ResubmitAsync(MongoProtocol protocol, ResubmissionForm form, string userId, string userName)
+        {
+            var now = DateTime.UtcNow;
+            int round = protocol.CurrentRound() + 1;
+
+            string nextStatus =
+                protocol.Reviewers.Any(r => r.Status == ReviewerAssignmentStatuses.Accepted) ? ProtocolStatuses.UnderReview
+                : protocol.Reviewers.Any(r => r.Status == ReviewerAssignmentStatuses.Pending) ? ProtocolStatuses.ReviewerAssigned
+                : ProtocolStatuses.Submitted;
+
+            var newDocs = new List<ProtocolFileRef>();
+            try
+            {
+                foreach (var (category, file) in form.AllFiles())
+                    newDocs.Add(await UploadFileAsync(protocol, category, file, round, userId, userName, now));
+
+                var fb = Builders<MongoProtocol>.Filter;
+                var filter = fb.Eq(p => p.Id, protocol.Id)
+                           & fb.Eq(p => p.CurrentStatus, ProtocolStatuses.RevisionsRequested)
+                           & fb.ElemMatch(p => p.Revisions, r => r.SubmittedDate == null);
+
+                // "Revisions.$" updates the open request matched by the filter above.
+                var update = Builders<MongoProtocol>.Update
+                    .Set("Revisions.$.SubmittedDate", now)
+                    .Set("Revisions.$.SubmittedByName", userName)
+                    .Set("Revisions.$.ResponseText", form.Response!.Trim())
+                    .Set(p => p.CurrentStatus, nextStatus)
+                    .Set(p => p.LastUpdated, now)
+                    .PushEach(p => p.Documents, newDocs)
+                    .Push(p => p.StatusHistory, new ProtocolStatusChange
+                    {
+                        Status = nextStatus,
+                        ChangedByUserId = userId,
+                        ChangedByName = userName,
+                        ChangedDate = now,
+                        Comments = $"Revision {round} resubmitted by the PI with {newDocs.Count} new file(s).",
+                    });
+
+                var updated = await _protocols.FindOneAndUpdateAsync(filter, update,
+                    new FindOneAndUpdateOptions<MongoProtocol> { ReturnDocument = ReturnDocument.After });
+
+                if (updated == null)
+                    await DeleteFilesAsync(newDocs.Select(d => ObjectId.Parse(d.FileId)));
+
+                return updated;
+            }
+            catch
+            {
+                await DeleteFilesAsync(newDocs.Select(d => ObjectId.Parse(d.FileId)));
                 throw;
             }
         }
@@ -539,10 +689,10 @@ namespace TAMIU_IRB_Tracking.Data
 
             // Accepting starts the review. Only from "Reviewer assigned", so a later status
             // (e.g. a second reviewer accepting after "Review completed") is never overwritten.
-            if (accept && updated.CurrentStatus == ProtocolStatuses.ReviewerAssigned)
+            if (accept && updated?.CurrentStatus == ProtocolStatuses.ReviewerAssigned)
             {
                 await UpdateStatusAsync(updated.Id!, ProtocolStatuses.UnderReview, reviewerUserId, reviewerName,
-                    $"{reviewerName} accepted the review assignment.");
+                    $"{reviewerName} accepted the review assignment.", onlyFrom: new[] { ProtocolStatuses.ReviewerAssigned });
                 updated = await GetByIdAsync(updated.Id!);
             }
 
@@ -551,12 +701,21 @@ namespace TAMIU_IRB_Tracking.Data
 
         // Changes the status and records it in the history. Callers decide who may set which
         // status (see ProtocolStatuses.ReviewerCanSet / AdminCanSet).
-        public async Task<bool> UpdateStatusAsync(string protocolId, string newStatus, string byUserId, string byName, string? comments)
+        // onlyFrom: when given, the change only happens if the proposal is still in one of those
+        // statuses at the moment of saving (so two people acting at once can't undo each other).
+        // Returns false if nothing was changed.
+        // reviewerNote: a reviewer's confidential note (ORSP and reviewers only, never the PI).
+        public async Task<bool> UpdateStatusAsync(string protocolId, string newStatus, string byUserId, string byName, string? comments,
+            IEnumerable<string>? onlyFrom = null, string? reviewerNote = null)
         {
             var now = DateTime.UtcNow;
+            var fb = Builders<MongoProtocol>.Filter;
+            var filter = fb.Eq(p => p.Id, protocolId);
+            if (onlyFrom != null)
+                filter &= fb.In(p => p.CurrentStatus, onlyFrom);
 
             var result = await _protocols.UpdateOneAsync(
-                p => p.Id == protocolId,
+                filter,
                 Builders<MongoProtocol>.Update
                     .Set(p => p.CurrentStatus, newStatus)
                     .Set(p => p.LastUpdated, now)
@@ -566,7 +725,8 @@ namespace TAMIU_IRB_Tracking.Data
                         ChangedByUserId = byUserId,
                         ChangedByName = byName,
                         ChangedDate = now,
-                        Comments = comments
+                        Comments = comments,
+                        ReviewerNote = reviewerNote
                     }));
 
             return result.MatchedCount == 1;
@@ -606,5 +766,17 @@ namespace TAMIU_IRB_Tracking.Data
             public string Id { get; set; } = string.Empty;
             public int Seq { get; set; }
         }
+    }
+}
+
+namespace TAMIU_IRB_Tracking.Data
+{
+    // The same submission form was sent twice; Existing is the proposal the first copy created.
+    public class DuplicateSubmissionException : Exception
+    {
+        public MongoProtocol Existing { get; }
+
+        public DuplicateSubmissionException(MongoProtocol existing) : base("This form was already submitted.") =>
+            Existing = existing;
     }
 }

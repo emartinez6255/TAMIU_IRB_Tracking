@@ -18,7 +18,8 @@
 
 @* Posts to ProtocolsController.Create, which saves the form to MongoDB ("protocols")
    and the files to GridFS ("protocolFiles"). The form tag helper adds the anti-forgery token. *@
-<form asp-controller="Protocols" asp-action="Create" method="post" enctype="multipart/form-data">
+<form asp-controller="Protocols" asp-action="Create" method="post" enctype="multipart/form-data" data-submit-once>
+    <input type="hidden" name="SubmissionKey" value="@Model.SubmissionKey" />
 
     @if (!ViewData.ModelState.IsValid)
     {

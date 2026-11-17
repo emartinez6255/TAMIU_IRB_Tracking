@@ -172,7 +172,10 @@ namespace TAMIU_IRB_Tracking.Controllers
             if (protocol.CurrentStatus != ProtocolStatuses.ReviewCompleted)
                 return Rejected("A decision can only be recorded after the assigned reviewer marks the review completed.");
 
-            await _protocols.UpdateStatusAsync(protocol.Id!, status, CurrentUserId, CurrentUserName, $"Decision by ORSP: {status}.");
+            // Saved only if it's still "Review completed", in case a reviewer changed it meanwhile.
+            if (!await _protocols.UpdateStatusAsync(protocol.Id!, status, CurrentUserId, CurrentUserName, $"Decision by ORSP: {status}.",
+                    onlyFrom: new[] { ProtocolStatuses.ReviewCompleted }))
+                return Rejected("The proposal's status changed while you were deciding. Close the pop-up and open it again.");
 
             string verb = status == ProtocolStatuses.Accepted ? "accepted" : "denied";
             await _notifications.NotifyAsync(
@@ -183,6 +186,37 @@ namespace TAMIU_IRB_Tracking.Controllers
             await _audit.LogAsync(User, AuditActions.StatusChanged, details: status, protocol: protocol);
 
             return await RefreshAsync(protocol.Id!, $"Status updated to {status}. Everyone with access to this proposal has been notified.");
+        }
+
+        // Revise and resubmit, step 1: ORSP tells the PI what has to change. The review pauses
+        // until the PI resubmits (ProtocolsController.Resubmit).
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> RequestRevisions(string protocolId, string text)
+        {
+            var (protocol, error) = await LoadMonitoredAsync(protocolId);
+            if (protocol == null) return error!;
+
+            text = (text ?? string.Empty).Trim();
+            if (text.Length == 0)
+                return Rejected("Describe what the PI needs to change.");
+            if (text.Length > 5000)
+                return Rejected("The request is limited to 5,000 characters.");
+
+            if (!ProtocolStatuses.CanRequestRevisionsFrom.Contains(protocol.CurrentStatus)
+                || !await _protocols.RequestRevisionsAsync(protocol, CurrentUserId, CurrentUserName, text))
+                return Rejected(protocol.IsDecided
+                    ? "This proposal already has a final decision."
+                    : "Revisions can't be requested right now. The PI may still be working on an earlier request.");
+
+            await _notifications.NotifyAsync(
+                protocol.UserIdsWithAccess().Where(id => id != CurrentUserId && !protocol.MonitoredByUserIds.Contains(id)),
+                $"Revisions requested on protocol {protocol.ProtocolNumber}",
+                $"The ORSP office asked for changes to \"{protocol.Title}\". The PI can read the request and resubmit from the proposal.",
+                protocol);
+            await _audit.LogAsync(User, AuditActions.RevisionsRequested, protocol: protocol);
+
+            return await RefreshAsync(protocol.Id!, "Revisions requested. The PI, Co-PIs and reviewers have been notified.");
         }
 
         // Provide Feedback: goes to the PI and Co-PIs (reviewers never see it).
@@ -250,7 +284,15 @@ namespace TAMIU_IRB_Tracking.Controllers
             }
 
             bool wasVerified = IrbRoles.Normalize(target.Role) != null;
-            await _users.UpdateRoleAndStatusAsync(target.Id!, role, isActive);
+            try
+            {
+                await _users.UpdateRoleAndStatusAsync(target.Id!, role, isActive);
+            }
+            catch (DuplicateEmailException)
+            {
+                TempData["UsersError"] = $"{target.Email} already has another active account, so this one can't be reactivated.";
+                return BackToAccounts(returnUrl);
+            }
             await _audit.LogAsync(User, AuditActions.UserUpdated, details: $"role={role}; active={isActive}", targetUserId: target.Id);
 
             string targetName = target.FullName;

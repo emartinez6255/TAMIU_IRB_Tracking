@@ -6,6 +6,10 @@ namespace TAMIU_IRB_Tracking.Models
     // name="..." attributes in Views/Protocols/Create.cshtml.
     public class ProtocolSubmission
     {
+        // A random id put in the form when the page opens. Sending the same form twice
+        // (double-click, or Submit again while a slow upload is running) saves it only once.
+        public string? SubmissionKey { get; set; }
+
         [Required(ErrorMessage = "Study title is required.")]
         [MaxLength(255)]
         public string Title { get; set; } = string.Empty;

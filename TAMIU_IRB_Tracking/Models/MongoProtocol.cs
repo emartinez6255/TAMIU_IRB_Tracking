@@ -17,6 +17,10 @@ namespace TAMIU_IRB_Tracking.Models
         [BsonRepresentation(BsonType.ObjectId)]
         public string? Id { get; set; }
 
+        // The SubmissionKey of the form that created it (unique), so a repeated form isn't saved twice.
+        [BsonIgnoreIfNull]
+        public string? SubmissionKey { get; set; }
+
         // Human-friendly number, e.g. "2026-001".
         public string ProtocolNumber { get; set; } = string.Empty;
 
@@ -61,10 +65,37 @@ namespace TAMIU_IRB_Tracking.Models
         // Feedback written by ORSP Admins. Shown to the PI and Co-PIs only.
         public List<ProtocolFeedback> Feedback { get; set; } = new();
 
+        // Revise and resubmit: one entry per time ORSP asked for changes, oldest first.
+        // The original submission is round 1, so the first revision is round 2.
+        public List<ProtocolRevision> Revisions { get; set; } = new();
+
         // ----- Access helpers (not stored) -----
 
         [BsonIgnore]
         public bool IsDecided => CurrentStatus is ProtocolStatuses.Accepted or ProtocolStatuses.Denied;
+
+        // The comment the PI and Co-PIs may see for a status change. Reviewer notes are confidential.
+        // Older entries (saved before ReviewerNote existed) kept the reviewer's words in Comments,
+        // so a status change a reviewer made is shown with a neutral line instead.
+        public string? CommentForResearchers(ProtocolStatusChange change)
+        {
+            if (change.ReviewerNote != null || !ProtocolStatuses.ReviewerCanSet.Contains(change.Status))
+                return change.Comments;
+
+            bool byReviewer = Reviewers.Any(r => r.ReviewerUserId == change.ChangedByUserId);
+            if (!byReviewer || change.Comments == $"{change.ChangedByName} accepted the review assignment.")
+                return change.Comments;
+
+            return $"Status set to \"{change.Status}\" by the assigned reviewer.";
+        }
+
+        // The revision request still waiting for the PI to resubmit, or null.
+        public ProtocolRevision? OpenRevision() =>
+            Revisions.LastOrDefault(r => r.SubmittedDate == null);
+
+        // Round of the newest files: 1 for the original submission, +1 per resubmission.
+        public int CurrentRound() =>
+            1 + Revisions.Count(r => r.SubmittedDate != null);
 
         public bool IsOwnedBy(string userId) =>
             !string.IsNullOrEmpty(userId) && (PIUserId == userId || CoPIUserIds.Contains(userId));
@@ -117,6 +148,26 @@ namespace TAMIU_IRB_Tracking.Models
         public string UploadedByUserId { get; set; } = string.Empty;
         public string UploadedByName { get; set; } = string.Empty;
         public DateTime UploadDate { get; set; }
+
+        // 1 = original submission, 2+ = uploaded with a resubmission. Older files without
+        // this field load as 1.
+        public int Round { get; set; } = 1;
+    }
+
+    // ORSP asked for changes (RequestedXxx), and the PI's answer (SubmittedXxx, empty until resubmitted).
+    [BsonIgnoreExtraElements]
+    public class ProtocolRevision
+    {
+        public int Round { get; set; }
+
+        public string RequestedByUserId { get; set; } = string.Empty;
+        public string RequestedByName { get; set; } = string.Empty;
+        public DateTime RequestedDate { get; set; }
+        public string RequestText { get; set; } = string.Empty;
+
+        public DateTime? SubmittedDate { get; set; }
+        public string? SubmittedByName { get; set; }
+        public string? ResponseText { get; set; }
     }
 
     [BsonIgnoreExtraElements]
@@ -126,7 +177,12 @@ namespace TAMIU_IRB_Tracking.Models
         public string ChangedByUserId { get; set; } = string.Empty;
         public string ChangedByName { get; set; } = string.Empty;
         public DateTime ChangedDate { get; set; }
+
+        // Shown to everyone with access, including the PI and Co-PIs.
         public string? Comments { get; set; }
+
+        // The reviewer's own note. Confidential: only ORSP admins and reviewers see it, never the PI or Co-PIs.
+        public string? ReviewerNote { get; set; }
     }
 
     // One review assignment (Assign Reviewer / Accept-Deny Review Assignment use cases).
@@ -172,13 +228,18 @@ namespace TAMIU_IRB_Tracking.Models
         public const string ReviewerAssigned = "Reviewer assigned";
         public const string UnderReview = "Under review";
         public const string ReviewCompleted = "Review completed";
+        public const string RevisionsRequested = "Revisions requested";
         public const string Accepted = "Accepted";
         public const string Denied = "Denied";
 
         public static readonly string[] All =
         {
-            Submitted, ReviewerAssigned, UnderReview, ReviewCompleted, Accepted, Denied
+            Submitted, ReviewerAssigned, UnderReview, ReviewCompleted, RevisionsRequested, Accepted, Denied
         };
+
+        // ORSP can ask for revisions at any point before a final decision, except while
+        // a request is already waiting for the PI.
+        public static readonly string[] CanRequestRevisionsFrom = { Submitted, ReviewerAssigned, UnderReview, ReviewCompleted };
 
         // Statuses an IRB Reviewer may set (Review Proposal use case). Accepted/Denied is the admin's decision.
         public static readonly string[] ReviewerCanSet = { UnderReview, ReviewCompleted };
@@ -193,6 +254,7 @@ namespace TAMIU_IRB_Tracking.Models
             ReviewerAssigned => "status-assigned",
             UnderReview => "status-under-review",
             ReviewCompleted => "status-review-completed",
+            RevisionsRequested => "status-revisions",
             Accepted => "status-accepted",
             Denied => "status-denied",
             _ => "status-draft"
