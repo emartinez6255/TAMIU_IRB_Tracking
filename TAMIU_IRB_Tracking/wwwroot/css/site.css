@@ -514,3 +514,10 @@ body {
   letter-spacing: .03em;
   color: #5a4a99;
 }
+
+
+/* Show/hide password button next to password boxes (site.js). Fixed width so the box
+   doesn't change size when the text switches between "Show" and "Hide". */
+.password-toggle {
+  min-width: 4.5rem;
+}
