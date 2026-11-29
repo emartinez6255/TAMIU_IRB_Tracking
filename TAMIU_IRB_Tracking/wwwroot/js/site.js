@@ -224,3 +224,52 @@ window.addEventListener('pageshow', function () {
         });
     });
 });
+
+
+// Show/hide password button (Login, Create Account, Reset Password).
+// Every password box on the site gets a "Show" button next to it, so people can check what they
+// typed. It's added here instead of in each page, so new password boxes get it automatically.
+// Before the form is sent (or when the page comes back with the Back button) the password is
+// hidden again, so it never stays visible on screen.
+document.addEventListener('DOMContentLoaded', function () {
+    document.querySelectorAll('input[type="password"]').forEach(function (input) {
+        if (input.closest('.input-group')) return;   //already has buttons next to it
+
+        var group = document.createElement('div');
+        group.className = 'input-group';
+        input.parentNode.insertBefore(group, input);
+        group.appendChild(input);
+
+        var button = document.createElement('button');
+        button.type = 'button';   // only toggles; never submits the form
+        button.className = 'btn btn-outline-secondary password-toggle';
+        if (input.id) button.setAttribute('aria-controls', input.id);
+        group.appendChild(button);
+
+        input.dataset.passwordToggle = 'true';
+        setPasswordVisible(input, button, false);
+
+        button.addEventListener('click', function () {
+            setPasswordVisible(input, button, input.type === 'password');
+            input.focus();
+        });
+    });
+});
+
+function setPasswordVisible(input, button, visible) {
+    input.type = visible ? 'text' : 'password';
+    button.textContent = visible ? 'Hide' : 'Show';
+    button.setAttribute('aria-pressed', visible ? 'true' : 'false');
+    button.setAttribute('aria-label', visible ? 'Hide password' : 'Show password');
+}
+
+function hideAllPasswords(root) {
+    root.querySelectorAll('input[data-password-toggle]').forEach(function (input) {
+        var button = input.parentNode.querySelector('.password-toggle');
+        if (button) setPasswordVisible(input, button, false);
+    });
+}
+
+document.addEventListener('submit', function (event) { hideAllPasswords(event.target); });
+window.addEventListener('pageshow', function () { hideAllPasswords(document); });
+
