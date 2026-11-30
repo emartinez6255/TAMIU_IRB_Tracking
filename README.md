@@ -149,8 +149,25 @@ Those should all come from GitHub. PART O — RECOMMENDED TEAM GITHUB WORKFLOW O
 
 A teammate should: Pull latest main ↓ Create/switch to their branch ↓ Work on their feature ↓ Commit ↓ Push branch ↓ Create Pull Request ↓ Review ↓ Merge into main
 
-That will prevent one person's Visual Studio work from overwriting somebody else's. Quick checklist before a teammate starts coding A teammate is completely set up when all of these are true: [✓] Visual Studio installed [✓] ASP.NET and web development workload installed [✓] .NET 10 available [✓] GitHub account has repository access [✓] Repository cloned [✓] .sln opens correctly [✓] NuGet packages restored [✓] MongoDB Atlas account created if Atlas UI access is needed [✓] Added to the existing Atlas project if needed [✓] Separate MongoDB database user created [✓] User has readWrite access to TAMIU_IRB [✓] Current public IP added to Atlas [✓] MongoDB connection string copied [✓] Connection string stored in Manage User Secrets [✓] Project builds with 0 errors [✓] Project is set as Startup Project [✓] Ctrl+F5 starts the server [✓] Browser opens localhost successfully [✓] Login/database functionality works
+That will prevent one person's Visual Studio work from overwriting somebody else's. Quick checklist before a teammate starts coding A teammate is completely set up when all of these are true:
+[✓] Visual Studio installed
+[✓] ASP.NET and web development workload installed
+[✓] .NET 10 available
+[✓] GitHub account has repository access
+[✓] Repository cloned
+[✓] .sln opens correctly
+[✓] NuGet packages restored
+[✓] MongoDB Atlas account created if Atlas UI access is needed
+[✓] Added to the existing Atlas project if needed
+[✓] Separate MongoDB database user created
+[✓] User has readWrite access to TAMIU_IRB
+[✓] Current public IP added to Atlas
+[✓] MongoDB connection string copied
+[✓] Connection string stored in Manage User Secrets
+[✓] Project builds with 0 errors
+[✓] Project is set as Startup Project
+[✓] Ctrl+F5 starts the server
+[✓] Browser opens localhost successfully
+[✓] Login/database functionality works
 
 The most important rule for the group is: Clone the same code, connect to the same Atlas cluster, but use separate developer credentials. Do not recreate the application or create separate MongoDB clusters.
-
-I would put this guide into your GitHub repository as a SETUP.md or README section, so every team member has the same instructions whenever they clone the project.
